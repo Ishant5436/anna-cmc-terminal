@@ -1,36 +1,66 @@
 # DoraHacks BUIDL Submission: CMC Alpha Terminal for Anna AI OS
 
-## 1. Project Overview
-- **Project Name:** CMC Alpha Terminal
-- **App Slug:** `cmc-alpha-terminal`
-- **Tagline:** Institutional Quantitative Crypto Intelligence & Alpha Screener for Anna AI OS
-- **Track:** Anna Native App / Financial Analytics / Developer Tools
-- **GitHub Repository:** https://github.com/Ishant5436/anna-cmc-terminal
-- **License:** MIT License
+**Hackathon Portal:** [Anna AI App Builder Program on DoraHacks](https://dorahacks.io/hackathon/anna-ai-app-builder-program/detail)  
+**Program Pool:** Up to $80,000 USD Monthly Builder Grants (up to $6,000 launch boost per app)  
+**Target Category:** Data & Analytics / Financial Intelligence / AI-Native Apps  
+**Submission Timeline:** Open through November 30, 2026  
+**Developer:** Ishant Panchal (`Ishant5436` / `ishant.p@somaiya.edu` / Mumbai, India)  
+**App Name:** `CMC Alpha Terminal`  
+**App ID on Anna OS:** `314` (Live in Anna App Store under `data`)  
+**Repository:** [https://github.com/Ishant5436/anna-cmc-terminal](https://github.com/Ishant5436/anna-cmc-terminal)  
+**License:** Permissive open-source MIT License  
+
+---
+
+## 1. Project Overview & Tagline
+* **App Slug:** `cmc-alpha-terminal`
+* **Tagline:** `Institutional Quantitative Crypto Intelligence, Parkinson Volatility Gating & Cross-Sectional Alpha Screener for Anna AI OS.`
 
 ---
 
 ## 2. Problem Statement
-Traders and quantitative researchers operating on desktop platforms face extreme cognitive overload toggling between fragmented web browser tabs, charting tools, and exchange interfaces. Furthermore, retail indicators frequently fail during high-volatility regimes due to lack of extreme-value variance estimation and liquidity slippage modeling.
+Cryptocurrency traders and quant researchers operating in desktop OS environments suffer from cognitive fragmentation—toggling endlessly across web charting dashboards, order books, and fragmented news feeds. Moreover, retail technical indicators break down in chop regimes because they rely on discrete closing prices and ignore high-low spread variance and liquidity slippage.
 
-Existing AI chat assistants lack direct access to deterministic quantitative screening kernels, forcing them to hallucinate price action and market breadth.
+Conversational AI assistants without deterministic tool kernels are forced to hallucinate price action and market breadth when prompted by users.
 
 ---
 
 ## 3. The Solution: CMC Alpha Terminal on Anna AI OS
-CMC Alpha Terminal transforms Anna into an institutional crypto trading desk. It pairs an Executa stdio tool plugin (`bundled:cmc-screener`) with a responsive, glassmorphic desktop interface that can be operated visually or orchestrated via natural language in Anna chat.
-
-### Core Features:
-1. **Multi-Factor Cross-Sectional Momentum:** Screens top liquid cryptocurrencies using combined 24h/7d return vectors, volume weighting, and logarithmic market cap normalization.
-2. **Parkinson Realized Volatility Regimes:** Calculates extreme-value intraday variance from high/low data to classify market conditions into `COMPRESSION` (breakout watch), `TRENDING` (directional momentum), and `EXPANSION_VOLATILE` (turbulent risk).
-3. **Turnover & Liquidity Depth Analysis:** Analyzes 24h volume-to-market-cap velocity to classify execution slippage tiers (`< 2 bps` to `> 12 bps`).
-4. **Market Breadth & Dominance Tracking:** Monitors real-time advance/decline ratios, Bitcoin dominance, and aggregate market capitalization.
-5. **Direct Anna Chat Integration:** With a single click, users can transmit quantitative reports directly into their active Anna conversation (`anna.chat.write_message`) for multi-turn agent analysis.
+CMC Alpha Terminal transforms Anna AI OS into an institutional-grade quantitative trading workstation:
+1. **Multi-Factor Cross-Sectional Momentum:** Screens liquid crypto pairs using 24h/7d return vectors, volume weighting, and logarithmic market cap rank normalization.
+2. **Parkinson Realized Volatility Regimes:** Calculates intraday variance from high/low extremes to classify regimes into `COMPRESSION` (breakout watch), `TRENDING` (directional momentum), and `EXPANSION_VOLATILE` (turbulent risk).
+3. **Turnover & Liquidity Depth Analysis:** Evaluates 24h volume-to-market-cap velocity to classify execution slippage tiers (`< 2 bps` to `> 12 bps`).
+4. **Market Breadth & Dominance Tracking:** Tracks live advance/decline breadth, Bitcoin dominance, and total aggregate market capitalization.
+5. **Direct Anna Chat Integration:** One-click transmission of quantitative alpha reports into the active conversational context (`anna.chat.write_message`) for multi-turn LLM reasoning.
+6. **Dual Form-Factor Interface:** Responsive glassmorphic UI supporting both desktop multi-pane views and compact mobile sidebars.
 
 ---
 
-## 4. Technical Architecture & Invariants
-- **Host Runtime:** Anna App Schema 2 (`manifest.json`) with fine-grained Host API security allowlists (`tools.invoke`, `chat.write_message`, `storage`, `window`).
-- **Executa Plugin:** Python 3.10+ standalone process communicating via JSON-RPC 2.0 over `stdio`.
-- **Zero-Failure Fallback:** Connects to live CoinMarketCap Pro API when keys are provided, with deterministic fallback to institutional sample fixtures when offline.
-- **Verification:** 100% passing automated test suite (11 unit and invariant tests) and strict CLI schema validation (`anna-app validate --strict`).
+## 4. Technical Architecture & Safety Invariants
+
+```
++-----------------------------------------------------------------------------------+
+|                            Anna AI Operating System                               |
++-----------------------------------------+-----------------------------------------+
+                                          | Host API (tools.invoke, chat.write_message)
+                                          v
++-----------------------------------------------------------------------------------+
+|                        CMC Alpha Terminal (App ID: 314)                           |
+|                                                                                   |
+|  +-----------------------+ +------------------------+ +------------------------+  |
+|  | Multi-Factor Screener | | Parkinson Vol Estimator| | Liquidity Slippage Tier|  |
+|  | Cross-Sectional Rank  | | Rolling Log-Spread Max | | Volume/Cap Velocity    |  |
+|  +----------+------------+ +-----------+------------+ +-----------+------------+  |
+|             |                          |                          |               |
+|             v                          v                          v               |
+|  +-----------------------------------------------------------------------------+  |
+|  | Executa Plugin: bundled:cmc-screener (JSON-RPC 2.0 stdio daemon)             |  |
+|  | - Deterministic offline fallback fixtures when API keys are absent          |  |
+|  | - All routines <= 60 lines, assertion density >= 2 (Holzmann Power of 10)  |  |
+|  +-----------------------------------------------------------------------------+  |
++-----------------------------------------------------------------------------------+
+```
+
+- **Runtime Compatibility:** Anna App Schema 2 (`manifest.json`) validated under `@anna-ai/app-schema` v0.22.0.
+- **Automated Verification:** 29 / 29 unit, white-box, and invariant tests passing (100% green via `uv run pytest tests/`).
+- **Store Status:** Successfully published and active on the Anna AI OS Store (App ID 314, Ranked #3 in Data).

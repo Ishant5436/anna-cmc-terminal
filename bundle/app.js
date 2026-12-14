@@ -1,10 +1,20 @@
 /**
- * CMC Alpha Terminal - Institutional Quant Controller (v1.0.17)
- * Master-Detail Split View · Reactive Sorting · Tabular Numerics · Weight Engine
+ * CMC Alpha Terminal (v1.2.0)
+ *
+ * Every number on screen comes from the cmc-screener Executa. It reads public
+ * market data (CoinGecko and Hyperliquid, no API key) and computes the
+ * statistics on the user's machine. Nothing in this file is simulated: when
+ * data can't be loaded, the screen says so and offers a retry.
+ *
+ * The AI tab is optional. It only runs when the user asks, and every other
+ * screen works without it.
  */
 
+const APP_VERSION = "1.2.0";
 const EXECUTA_HANDLE = "cmc-screener";
 const DEV_FALLBACK_TOOL_ID = "tool-dev-cmc-screener-12345678";
+const RUNTIME_CONNECT_TIMEOUT_MS = 8000;
+const HISTORY_CACHE_MS = 10 * 60 * 1000;
 
 function getToolId() {
   return (typeof window !== "undefined"
@@ -20,136 +30,144 @@ function assertInvariant(condition, message) {
   }
 }
 
-// Institutional Market Dataset Fixtures
-const STANDALONE_FIXTURES = {
-  momentum: [
-    { rank: 1, symbol: "SOL", name: "Solana", price_usd: 152.40, percent_change_24h: 5.80, percent_change_7d: 14.20, volume_24h_usd: 3850000000, market_cap_usd: 71000000000, momentum_score: 8.95, parkinson_vol: 0.052, regime: "EXPANSION", turnover_tier: "DEEP_LIQUIDITY", sparkline: [134, 138, 142, 139, 145, 148, 152.4] },
-    { rank: 2, symbol: "BTC", name: "Bitcoin", price_usd: 64250.00, percent_change_24h: 2.40, percent_change_7d: 6.80, volume_24h_usd: 28400000000, market_cap_usd: 1260000000000, momentum_score: 8.12, parkinson_vol: 0.017, regime: "COMPRESSION", turnover_tier: "LOW_SLIPPAGE", sparkline: [60200, 61500, 62100, 61800, 63400, 63900, 64250] },
-    { rank: 3, symbol: "AVAX", name: "Avalanche", price_usd: 28.90, percent_change_24h: 4.10, percent_change_7d: 9.50, volume_24h_usd: 620000000, market_cap_usd: 11500000000, momentum_score: 7.45, parkinson_vol: 0.046, regime: "TRENDING", turnover_tier: "HIGH_VELOCITY", sparkline: [26.2, 26.8, 27.1, 26.9, 27.5, 28.1, 28.9] },
-    { rank: 4, symbol: "ETH", name: "Ethereum", price_usd: 3450.00, percent_change_24h: 1.85, percent_change_7d: 4.90, volume_24h_usd: 14200000000, market_cap_usd: 415000000000, momentum_score: 7.10, parkinson_vol: 0.024, regime: "TRENDING", turnover_tier: "LOW_SLIPPAGE", sparkline: [3280, 3310, 3360, 3340, 3390, 3420, 3450] },
-    { rank: 5, symbol: "DOGE", name: "Dogecoin", price_usd: 0.115, percent_change_24h: 3.20, percent_change_7d: 8.40, volume_24h_usd: 850000000, market_cap_usd: 16800000000, momentum_score: 6.95, parkinson_vol: 0.041, regime: "TRENDING", turnover_tier: "HIGH_VELOCITY", sparkline: [0.106, 0.108, 0.112, 0.110, 0.113, 0.114, 0.115] },
-    { rank: 6, symbol: "LINK", name: "Chainlink", price_usd: 12.80, percent_change_24h: 3.20, percent_change_7d: 7.40, volume_24h_usd: 480000000, market_cap_usd: 7800000000, momentum_score: 6.85, parkinson_vol: 0.038, regime: "TRENDING", turnover_tier: "MODERATE", sparkline: [11.9, 12.1, 12.3, 12.0, 12.4, 12.6, 12.8] },
-    { rank: 7, symbol: "SUI", name: "Sui", price_usd: 1.85, percent_change_24h: 6.40, percent_change_7d: 18.20, volume_24h_usd: 920000000, market_cap_usd: 5200000000, momentum_score: 6.40, parkinson_vol: 0.068, regime: "EXPANSION", turnover_tier: "HIGH_VELOCITY", sparkline: [1.55, 1.62, 1.68, 1.65, 1.72, 1.79, 1.85] },
-    { rank: 8, symbol: "BNB", name: "BNB Chain", price_usd: 585.00, percent_change_24h: 0.75, percent_change_7d: 2.10, volume_24h_usd: 1100000000, market_cap_usd: 86000000000, momentum_score: 5.90, parkinson_vol: 0.018, regime: "COMPRESSION", turnover_tier: "LOW_SLIPPAGE", sparkline: [572, 575, 579, 577, 581, 583, 585] },
-    { rank: 9, symbol: "XRP", name: "XRP", price_usd: 0.58, percent_change_24h: -0.40, percent_change_7d: -1.20, volume_24h_usd: 1350000000, market_cap_usd: 32800000000, momentum_score: 5.15, parkinson_vol: 0.022, regime: "COMPRESSION", turnover_tier: "LOW_SLIPPAGE", sparkline: [0.59, 0.585, 0.582, 0.584, 0.581, 0.580, 0.58] },
-    { rank: 10, symbol: "NEAR", name: "NEAR Protocol", price_usd: 4.95, percent_change_24h: -1.20, percent_change_7d: 3.50, volume_24h_usd: 310000000, market_cap_usd: 5400000000, momentum_score: 4.80, parkinson_vol: 0.061, regime: "EXPANSION", turnover_tier: "MODERATE", sparkline: [4.75, 4.82, 5.10, 5.02, 4.98, 5.01, 4.95] },
-    { rank: 11, symbol: "ADA", name: "Cardano", price_usd: 0.36, percent_change_24h: 1.10, percent_change_7d: 3.40, volume_24h_usd: 340000000, market_cap_usd: 12900000000, momentum_score: 4.50, parkinson_vol: 0.028, regime: "COMPRESSION", turnover_tier: "LOW_SLIPPAGE", sparkline: [0.348, 0.352, 0.355, 0.351, 0.356, 0.358, 0.36] },
-    { rank: 12, symbol: "APT", name: "Aptos", price_usd: 6.75, percent_change_24h: 2.90, percent_change_7d: 4.80, volume_24h_usd: 180000000, market_cap_usd: 3200000000, momentum_score: 4.10, parkinson_vol: 0.045, regime: "TRENDING", turnover_tier: "MODERATE", sparkline: [6.45, 6.52, 6.60, 6.58, 6.65, 6.70, 6.75] }
-  ],
-  volatility: [
-    { symbol: "BTC", price_usd: 64250.00, high_24h_usd: 65100.00, low_24h_usd: 63800.00, parkinson_volatility: 0.017, regime: "COMPRESSION" },
-    { symbol: "ETH", price_usd: 3450.00, high_24h_usd: 3520.00, low_24h_usd: 3380.00, parkinson_volatility: 0.034, regime: "TRENDING" },
-    { symbol: "SOL", price_usd: 152.40, high_24h_usd: 158.00, low_24h_usd: 144.00, parkinson_volatility: 0.079, regime: "EXPANSION_VOLATILE" },
-    { symbol: "BNB", price_usd: 585.00, high_24h_usd: 590.00, low_24h_usd: 578.00, parkinson_volatility: 0.018, regime: "COMPRESSION" },
-    { symbol: "AVAX", price_usd: 28.90, high_24h_usd: 30.10, low_24h_usd: 27.50, parkinson_volatility: 0.076, regime: "EXPANSION_VOLATILE" },
-    { symbol: "DOGE", price_usd: 0.115, high_24h_usd: 0.122, low_24h_usd: 0.111, parkinson_volatility: 0.041, regime: "TRENDING" },
-    { symbol: "SUI", price_usd: 1.85, high_24h_usd: 1.94, low_24h_usd: 1.78, parkinson_volatility: 0.068, regime: "EXPANSION_VOLATILE" },
-    { symbol: "XRP", price_usd: 0.58, high_24h_usd: 0.60, low_24h_usd: 0.57, parkinson_volatility: 0.022, regime: "COMPRESSION" },
-    { symbol: "LINK", price_usd: 12.80, high_24h_usd: 13.15, low_24h_usd: 12.45, parkinson_volatility: 0.046, regime: "TRENDING" }
-  ],
-  liquidity: [
-    { symbol: "BTC", market_cap_usd: 1260000000000, volume_24h_usd: 28400000000, turnover_ratio: 0.0225, turnover_tier: "LOW_SLIPPAGE (<0.02%)", slippage_risk: "MINIMAL" },
-    { symbol: "ETH", market_cap_usd: 415000000000, volume_24h_usd: 14200000000, turnover_ratio: 0.0342, turnover_tier: "LOW_SLIPPAGE (<0.03%)", slippage_risk: "MINIMAL" },
-    { symbol: "SOL", market_cap_usd: 71000000000, volume_24h_usd: 3850000000, turnover_ratio: 0.0542, turnover_tier: "HIGH_VELOCITY (<0.05%)", slippage_risk: "MODERATE" },
-    { symbol: "BNB", market_cap_usd: 86000000000, volume_24h_usd: 1100000000, turnover_ratio: 0.0128, turnover_tier: "LOW_SLIPPAGE (<0.04%)", slippage_risk: "MINIMAL" },
-    { symbol: "XRP", market_cap_usd: 32800000000, volume_24h_usd: 1350000000, turnover_ratio: 0.0412, turnover_tier: "LOW_SLIPPAGE (<0.03%)", slippage_risk: "MINIMAL" },
-    { symbol: "DOGE", market_cap_usd: 16800000000, volume_24h_usd: 850000000, turnover_ratio: 0.0506, turnover_tier: "HIGH_VELOCITY (<0.08%)", slippage_risk: "MODERATE" },
-    { symbol: "AVAX", market_cap_usd: 11500000000, volume_24h_usd: 620000000, turnover_ratio: 0.0539, turnover_tier: "HIGH_VELOCITY (<0.10%)", slippage_risk: "MODERATE" },
-    { symbol: "SUI", market_cap_usd: 5200000000, volume_24h_usd: 920000000, turnover_ratio: 0.1769, turnover_tier: "HIGH_VELOCITY (<0.12%)", slippage_risk: "HIGH" },
-    { symbol: "LINK", market_cap_usd: 7800000000, volume_24h_usd: 480000000, turnover_ratio: 0.0615, turnover_tier: "MODERATE (<0.08%)", slippage_risk: "MODERATE" }
-  ],
-  quotes: {
-    BTC: { symbol: "BTC", name: "Bitcoin", price_usd: 64250.00, percent_change_24h: 2.40, percent_change_7d: 6.80, volume_24h_usd: 28400000000, market_cap_usd: 1260000000000, high_24h: 65100.00, low_24h: 63800.00, momentum_score: 8.12, regime: "COMPRESSION" },
-    ETH: { symbol: "ETH", name: "Ethereum", price_usd: 3450.00, percent_change_24h: 1.85, percent_change_7d: 4.90, volume_24h_usd: 14200000000, market_cap_usd: 415000000000, high_24h: 3520.00, low_24h: 3380.00, momentum_score: 7.10, regime: "TRENDING" },
-    SOL: { symbol: "SOL", name: "Solana", price_usd: 152.40, percent_change_24h: 5.80, percent_change_7d: 14.20, volume_24h_usd: 3850000000, market_cap_usd: 71000000000, high_24h: 158.00, low_24h: 144.00, momentum_score: 8.95, regime: "EXPANSION" },
-    DOGE: { symbol: "DOGE", name: "Dogecoin", price_usd: 0.115, percent_change_24h: 3.20, percent_change_7d: 8.40, volume_24h_usd: 850000000, market_cap_usd: 16800000000, high_24h: 0.122, low_24h: 0.111, momentum_score: 6.95, regime: "TRENDING" },
-    XRP: { symbol: "XRP", name: "XRP", price_usd: 0.58, percent_change_24h: -0.40, percent_change_7d: -1.20, volume_24h_usd: 1350000000, market_cap_usd: 32800000000, high_24h: 0.60, low_24h: 0.57, momentum_score: 5.15, regime: "COMPRESSION" },
-    SUI: { symbol: "SUI", name: "Sui", price_usd: 1.85, percent_change_24h: 6.40, percent_change_7d: 18.20, volume_24h_usd: 920000000, market_cap_usd: 5200000000, high_24h: 1.94, low_24h: 1.78, momentum_score: 6.40, regime: "EXPANSION" }
-  },
-  funding: [
-    { symbol: "BTC", name: "Bitcoin", funding_rate_8h: 0.00010, funding_rate_pct: 0.010, annualized_apy: 10.95, open_interest_usd: 11928000000, squeeze_risk: "NEUTRAL" },
-    { symbol: "ETH", name: "Ethereum", funding_rate_8h: 0.00012, funding_rate_pct: 0.012, annualized_apy: 13.14, open_interest_usd: 5964000000, squeeze_risk: "NEUTRAL" },
-    { symbol: "SOL", name: "Solana", funding_rate_8h: 0.00028, funding_rate_pct: 0.028, annualized_apy: 30.66, open_interest_usd: 1617000000, squeeze_risk: "HIGH_LONG_FLUSH" },
-    { symbol: "BNB", name: "BNB", funding_rate_8h: 0.00008, funding_rate_pct: 0.008, annualized_apy: 8.76, open_interest_usd: 462000000, squeeze_risk: "NEUTRAL" },
-    { symbol: "AVAX", name: "Avalanche", funding_rate_8h: 0.00035, funding_rate_pct: 0.035, annualized_apy: 38.33, open_interest_usd: 260400000, squeeze_risk: "HIGH_LONG_FLUSH" },
-    { symbol: "DOGE", name: "Dogecoin", funding_rate_8h: -0.00065, funding_rate_pct: -0.065, annualized_apy: -71.18, open_interest_usd: 357000000, squeeze_risk: "HIGH_SHORT_SQUEEZE" },
-    { symbol: "LINK", name: "Chainlink", funding_rate_8h: 0.00015, funding_rate_pct: 0.015, annualized_apy: 16.43, open_interest_usd: 201600000, squeeze_risk: "NEUTRAL" },
-    { symbol: "NEAR", name: "NEAR Protocol", funding_rate_8h: 0.00022, funding_rate_pct: 0.022, annualized_apy: 24.09, open_interest_usd: 159600000, squeeze_risk: "NEUTRAL" },
-    { symbol: "SUI", name: "Sui", funding_rate_8h: 0.00045, funding_rate_pct: 0.045, annualized_apy: 49.28, open_interest_usd: 386400000, squeeze_risk: "HIGH_LONG_FLUSH" },
-    { symbol: "XRP", name: "XRP", funding_rate_8h: 0.00006, funding_rate_pct: 0.006, annualized_apy: 6.57, open_interest_usd: 567000000, squeeze_risk: "NEUTRAL" }
-  ],
-  betas: {
-    BTC: 1.00, ETH: 1.15, SOL: 1.45, BNB: 0.85, AVAX: 1.55, DOGE: 1.60, LINK: 1.25, NEAR: 1.40, SUI: 1.65, XRP: 0.95
-  }
-};
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+const DEFAULT_WEIGHTS = Object.freeze({ w24: 0.30, w7d: 0.50, wVol: 0.20 });
 
-const COINT_PAIRS_FIXTURE = {
-  "SOL/ETH": {
-    pair: "SOL/ETH", asset_a: "SOL", asset_b: "ETH", hedge_ratio_beta: 0.052, spread_zscore: 1.84, half_life_days: 4.2, p_value_adf: 0.018, is_stationary: true, signal: "SHORT_SPREAD",
-    spread_history: Array.from({ length: 30 }, (_, i) => ({ t: i + 1, z: +(1.84 * Math.exp(-((29 - i) / 12.6)) + Math.sin(i * 0.45) * 0.75 * (1 - Math.exp(-((29 - i) / 12.6)))).toFixed(3), upper: 2.0, lower: -2.0 }))
-  },
-  "AVAX/SOL": {
-    pair: "AVAX/SOL", asset_a: "AVAX", asset_b: "SOL", hedge_ratio_beta: 0.178, spread_zscore: -2.15, half_life_days: 6.5, p_value_adf: 0.024, is_stationary: true, signal: "LONG_SPREAD",
-    spread_history: Array.from({ length: 30 }, (_, i) => ({ t: i + 1, z: +(-2.15 * Math.exp(-((29 - i) / 19.5)) + Math.sin(i * 0.45) * 0.75 * (1 - Math.exp(-((29 - i) / 19.5)))).toFixed(3), upper: 2.0, lower: -2.0 }))
-  },
-  "NEAR/SUI": {
-    pair: "NEAR/SUI", asset_a: "NEAR", asset_b: "SUI", hedge_ratio_beta: 1.340, spread_zscore: 0.45, half_life_days: 3.1, p_value_adf: 0.009, is_stationary: true, signal: "EQUILIBRIUM",
-    spread_history: Array.from({ length: 30 }, (_, i) => ({ t: i + 1, z: +(0.45 * Math.exp(-((29 - i) / 9.3)) + Math.sin(i * 0.45) * 0.75 * (1 - Math.exp(-((29 - i) / 9.3)))).toFixed(3), upper: 2.0, lower: -2.0 }))
-  },
-  "BTC/ETH": {
-    pair: "BTC/ETH", asset_a: "BTC", asset_b: "ETH", hedge_ratio_beta: 18.25, spread_zscore: -1.12, half_life_days: 8.4, p_value_adf: 0.035, is_stationary: true, signal: "EQUILIBRIUM",
-    spread_history: Array.from({ length: 30 }, (_, i) => ({ t: i + 1, z: +(-1.12 * Math.exp(-((29 - i) / 25.2)) + Math.sin(i * 0.45) * 0.75 * (1 - Math.exp(-((29 - i) / 25.2)))).toFixed(3), upper: 2.0, lower: -2.0 }))
-  },
-  "DOGE/SHIB": {
-    pair: "DOGE/SHIB", asset_a: "DOGE", asset_b: "SHIB", hedge_ratio_beta: 8420.0, spread_zscore: 2.38, half_life_days: 2.8, p_value_adf: 0.004, is_stationary: true, signal: "SHORT_SPREAD",
-    spread_history: Array.from({ length: 30 }, (_, i) => ({ t: i + 1, z: +(2.38 * Math.exp(-((29 - i) / 8.4)) + Math.sin(i * 0.45) * 0.75 * (1 - Math.exp(-((29 - i) / 8.4)))).toFixed(3), upper: 2.0, lower: -2.0 }))
-  },
-  "LINK/ETH": {
-    pair: "LINK/ETH", asset_a: "LINK", asset_b: "ETH", hedge_ratio_beta: 0.0055, spread_zscore: -2.40, half_life_days: 5.1, p_value_adf: 0.012, is_stationary: true, signal: "LONG_SPREAD",
-    spread_history: Array.from({ length: 30 }, (_, i) => ({ t: i + 1, z: +(-2.40 * Math.exp(-((29 - i) / 15.3)) + Math.sin(i * 0.45) * 0.75 * (1 - Math.exp(-((29 - i) / 15.3)))).toFixed(3), upper: 2.0, lower: -2.0 }))
-  }
-};
-
-function generateL2DepthFixture(symbol) {
-  assertInvariant(typeof symbol === "string", "symbol must be string");
-  const sym = (symbol || "BTC").toUpperCase();
-  const q = STANDALONE_FIXTURES.quotes[sym] || STANDALONE_FIXTURES.quotes["BTC"];
-  const mid = q?.price_usd || 64250.0;
-  const bids = [1, 2, 3, 4, 5].map(i => ({ price: +(mid * (1 - 0.0001 * i)).toFixed(2), amount: +(1.5 * i * 0.8).toFixed(2) }));
-  const asks = [1, 2, 3, 4, 5].map(i => ({ price: +(mid * (1 + 0.0001 * i)).toFixed(2), amount: +(1.2 * i * 0.9).toFixed(2) }));
-  const vBid = bids.reduce((s, b) => s + b.amount, 0);
-  const vAsk = asks.reduce((s, a) => s + a.amount, 0);
-  const obi = (vBid + vAsk) > 0 ? (vBid - vAsk) / (vBid + vAsk) : 0.0;
-  assertInvariant(bids.length === 5 && asks.length === 5, "depth must have 5 levels");
-  return {
-    symbol: sym,
-    mid_price: mid,
-    spread_bps: +(((asks[0].price - bids[0].price) / mid) * 10000).toFixed(2),
-    bids,
-    asks,
-    total_bid_vol: +vBid.toFixed(2),
-    total_ask_vol: +vAsk.toFixed(2),
-    obi_ratio: +obi.toFixed(3),
-  };
-}
-
-
-// Global Reactive State
 let anna = null;
-let currentAssets = [];
-let filteredAssets = [];
+let rawAssets = [];          // momentum universe exactly as the Executa returned it
+let currentAssets = [];      // coins passing the filters, scored on screen
+let filteredAssets = [];     // currentAssets after the search box
 let selectedAsset = null;
 let sortCol = "rank";
 let sortDir = "asc";
-let quantWeights = { w24: 0.30, w7d: 0.50, wVol: 0.20 };
+let quantWeights = { ...DEFAULT_WEIGHTS };
 let currentDensity = "comfortable";
+let momentumMeta = null;
+let momentumError = null;
+let betaBySymbol = null;     // 60-day OLS beta to BTC, from neutral_alpha
+let lastBreadth = null;
+let lastFunding = null;
+let lastRiskParity = null;
+let lastPair = null;
+let lastInspected = null;
+let inspectorDepth = null;  // last l2_depth result, reused when the order size changes
+let aiHasOutput = false;
+const loadedTabs = new Set();
+const historyCache = new Map();
 
-// Real (measured) connection telemetry, replaces hardcoded placeholder values.
-// mode: "connecting" | "live" | "mock" | "error"
-let rpcTelemetry = { mode: "connecting", lastLatencyMs: null, lastSuccessAt: null };
+// mode: "connecting" | "live" | "standalone" | "error"
+let rpcTelemetry = { mode: "connecting", lastLatencyMs: null, lastSuccessAt: null, lastError: null };
 
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+function isNum(v) {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+function escapeHtml(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function errorText(err) {
+  if (!err) return "Unknown error";
+  if (typeof err === "string") return err;
+  return err.message || String(err);
+}
+
+function fmtNum(v, digits = 2) {
+  return isNum(v) ? v.toFixed(digits) : "—";
+}
+
+function fmtPct(v, digits = 2, signed = true) {
+  if (!isNum(v)) return "—";
+  return `${signed && v >= 0 ? "+" : ""}${v.toFixed(digits)}%`;
+}
+
+function fmtAmount(v) {
+  return isNum(v) ? v.toLocaleString("en-US", { maximumFractionDigits: 4 }) : "—";
+}
+
+// Format currency with dynamic precision based on magnitude
+function formatCurrency(val) {
+  if (!isNum(val)) return "—";
+  const n = val;
+  const a = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (a >= 1e12) return `${sign}$${(a / 1e12).toFixed(2)}T`;
+  if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(2)}M`;
+  if (a >= 1000) return `${sign}$${a.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (a >= 1) return `${sign}$${a.toFixed(2)}`;
+  if (a === 0) return "$0.00";
+  return `${sign}$${a.toPrecision(4)}`;
+}
+
+function fmtUtc(epochSeconds) {
+  if (!isNum(epochSeconds)) return "";
+  return new Date(epochSeconds * 1000).toISOString().slice(11, 16) + " UTC";
+}
+
+function fmtDateUtc(epochMs) {
+  if (!isNum(epochMs)) return "";
+  return new Date(epochMs).toISOString().slice(0, 10);
+}
+
+// "CoinGecko 14:02 UTC · Hyperliquid 14:03 UTC"
+function describeSources(data) {
+  const list = (data && Array.isArray(data.sources)) ? data.sources : [];
+  return list.map(s => `${s.name} ${fmtUtc(s.fetched_at)}`.trim()).join(" · ");
+}
+
+function setSourceNote(id, data, extra = "") {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const src = data ? describeSources(data) : "";
+  el.textContent = [src ? `Source: ${src}` : "", extra].filter(Boolean).join(" · ");
+}
+
+function stateHtml(kind, text, withRetry) {
+  const role = kind === "error" ? "alert" : "status";
+  return `<div class="data-state data-state-${kind}" role="${role}">
+      <span class="data-state-text">${escapeHtml(text)}</span>
+      ${withRetry ? `<button type="button" class="action-btn-ghost data-retry">Retry</button>` : ""}
+    </div>`;
+}
+
+function bindRetry(root, retry) {
+  if (!retry) return;
+  root.querySelectorAll(".data-retry").forEach(btn => btn.addEventListener("click", () => retry()));
+}
+
+// Loading, error or empty message in place of a panel's content.
+function showPanelState(container, kind, text, retry) {
+  if (!container) return;
+  container.innerHTML = stateHtml(kind, text, Boolean(retry));
+  bindRetry(container, retry);
+}
+
+// Same, inside a table body.
+function showRowState(tbody, colspan, kind, text, retry) {
+  if (!tbody) return;
+  tbody.innerHTML = `<tr class="state-row"><td colspan="${colspan}">${stateHtml(kind, text, Boolean(retry))}</td></tr>`;
+  bindRetry(tbody, retry);
+}
+
+function regimeClassOf(regime) {
+  const r = String(regime || "").toLowerCase();
+  if (r.includes("compression")) return "compression";
+  if (r.includes("trending")) return "trending";
+  if (r.includes("expansion")) return "expansion";
+  return "unknown";
+}
+
+// ---------------------------------------------------------------------------
+// Connection to the Anna host and the screener Executa
+// ---------------------------------------------------------------------------
 function updateConnectionTelemetry() {
-  const { mode, lastLatencyMs, lastSuccessAt } = rpcTelemetry;
+  const { mode, lastLatencyMs, lastSuccessAt, lastError } = rpcTelemetry;
   const hostLabel = document.getElementById("host-label");
   const diagStatus = document.getElementById("diag-status");
   const diagLatency = document.getElementById("diag-latency");
@@ -158,15 +176,30 @@ function updateConnectionTelemetry() {
   const footerFeedMode = document.getElementById("footer-feed-mode");
   const footerTelemetry = document.getElementById("footer-telemetry-text");
 
-  const latencyText = lastLatencyMs != null ? (lastLatencyMs + "ms") : "n/a";
+  const latencyText = lastLatencyMs != null ? (lastLatencyMs + " ms") : "—";
   const heartbeatText = lastSuccessAt != null ? (Math.max(0, Math.round((Date.now() - lastSuccessAt) / 1000)) + "s ago") : "never";
-  const endpointText = anna ? "Anna App Runtime (connected)" : "No host runtime (standalone)";
+  const endpointText = anna ? `Anna host → ${EXECUTA_HANDLE} (${getToolId()})` : "No Anna host";
 
   const labels = {
-    connecting: { host: "Connecting...", status: "Connecting...", feed: "Feed: Connecting...", footer: "Executa v1.0.17, connecting..." },
-    live: { host: "Live, " + latencyText, status: "Connected, healthy (" + latencyText + ")", feed: "Feed: Live (Anna Host)", footer: "Executa v1.0.17, " + latencyText + " RTT" },
-    mock: { host: "Standalone, fixtures", status: "No host runtime, serving local fixtures", feed: "Feed: Local Fixtures (Offline)", footer: "Executa v1.0.17, standalone mode" },
-    error: { host: "Degraded, retrying", status: "Last call failed, falling back to fixtures", feed: "Feed: Degraded (Fixtures)", footer: "Executa v1.0.17, degraded" },
+    connecting: { host: "Connecting…", status: "Connecting to Anna…", feed: "Feed: connecting", footer: `v${APP_VERSION} · connecting` },
+    live: {
+      host: "Live · " + latencyText,
+      status: lastError ? `Connected. Last screen failed: ${lastError}` : `Connected (${latencyText} round trip)`,
+      feed: "Feed: live (CoinGecko, Hyperliquid)",
+      footer: `v${APP_VERSION} · ${latencyText} round trip`,
+    },
+    standalone: {
+      host: "No Anna host",
+      status: "Not running inside Anna, so the screener tool can't be reached. Open this app from Anna.",
+      feed: "Feed: offline (no Anna host)",
+      footer: `v${APP_VERSION} · offline`,
+    },
+    error: {
+      host: "Tool error",
+      status: `The screener tool could not be reached: ${lastError || "unknown error"}`,
+      feed: "Feed: tool unreachable",
+      footer: `v${APP_VERSION} · tool unreachable`,
+    },
   };
   const l = labels[mode] || labels.connecting;
 
@@ -177,41 +210,94 @@ function updateConnectionTelemetry() {
   if (diagHeartbeat) diagHeartbeat.textContent = heartbeatText;
   if (footerFeedMode) footerFeedMode.textContent = l.feed;
   if (footerTelemetry) footerTelemetry.textContent = l.footer;
+  document.getElementById("host-status")?.setAttribute("data-mode", mode);
 }
 
-// Connect to Anna App Runtime if inside host iframe
+// Connect to the Anna App Runtime when running inside the host iframe.
 const runtimeReady = (async function initRuntime() {
   updateConnectionTelemetry();
   try {
     const sdkModule = await import("/static/anna-apps/_sdk/latest/index.js");
     if (sdkModule && sdkModule.AnnaAppRuntime) {
-      anna = await sdkModule.AnnaAppRuntime.connect({ appId: "cmc-alpha-terminal" });
-      rpcTelemetry.mode = "mock"; // becomes "live" once the first real RPC round-trip succeeds
-      console.log("Connected to Anna App Runtime");
-    } else {
-      rpcTelemetry.mode = "mock";
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timed out connecting to Anna")), RUNTIME_CONNECT_TIMEOUT_MS));
+      anna = await Promise.race([sdkModule.AnnaAppRuntime.connect({ appId: "cmc-alpha-terminal" }), timeout]);
     }
-  } catch (_e) {
-    rpcTelemetry.mode = "mock";
+  } catch (err) {
+    console.warn("Anna runtime unavailable:", err);
+    anna = null;
   }
+  rpcTelemetry.mode = anna ? "connecting" : "standalone";
   updateConnectionTelemetry();
 })();
 
-// Helper to extract payload whether unwrapped by host or enclosed in envelope
-function extractPayload(res) {
-  if (!res) return null;
-  if (typeof res === "string") {
-    try { res = JSON.parse(res); } catch (_e) { return res; }
+class ScreenerError extends Error {
+  constructor(message, fromTool = false) {
+    super(message);
+    this.name = "ScreenerError";
+    this.fromTool = fromTool; // true: the tool answered with an error; the connection itself works
   }
-  if (typeof res !== "object") return res;
-  if ("data" in res && res.data !== undefined) return res.data;
-  if ("result" in res && res.result !== undefined) {
-    if (typeof res.result === "object" && res.result !== null && "data" in res.result) {
-      return res.result.data;
+}
+
+// The host may hand back the Executa result as-is, wrapped in {data} or
+// {result}, as a JSON string, or as MCP-style content. A {success:false}
+// at any level is an error, never data.
+function unwrapToolResult(res) {
+  let cur = res;
+  for (let depth = 0; depth < 6; depth++) {
+    if (typeof cur === "string") {
+      try { cur = JSON.parse(cur); } catch (_e) { throw new ScreenerError("The screener returned text instead of data", true); }
     }
-    return res.result;
+    if (!cur || typeof cur !== "object") throw new ScreenerError("The screener returned no data", true);
+    if (cur.success === false || cur.ok === false || cur.isError === true) {
+      const msg = typeof cur.error === "string" ? cur.error : (cur.error && cur.error.message) || cur.message || "The screener reported an error";
+      throw new ScreenerError(msg, true);
+    }
+    if (cur.error && typeof cur.error === "object" && cur.error.message) throw new ScreenerError(cur.error.message, true);
+    if ("action" in cur && "as_of" in cur) return cur;
+    if ("data" in cur && cur.data != null) { cur = cur.data; continue; }
+    if ("result" in cur && cur.result != null) { cur = cur.result; continue; }
+    if (Array.isArray(cur.content)) {
+      const text = cur.content.find(c => c && c.type === "text");
+      if (text) { cur = text.text; continue; }
+    }
+    return cur;
   }
-  return res;
+  return cur;
+}
+
+async function callScreener(action, extraArgs = {}) {
+  await runtimeReady;
+  if (!anna || !anna.tools || typeof anna.tools.invoke !== "function") {
+    rpcTelemetry.mode = "standalone";
+    updateConnectionTelemetry();
+    throw new ScreenerError("Not running inside Anna. Open CMC Alpha Terminal from Anna so it can reach its screener tool.");
+  }
+  const startedAt = performance.now();
+  let data;
+  try {
+    const res = await anna.tools.invoke({ tool_id: getToolId(), method: "screener", args: { action, ...extraArgs } });
+    data = unwrapToolResult(res);
+    if (!data || typeof data !== "object") throw new ScreenerError("The screener returned no data", true);
+    if (data.action && data.action !== action) throw new ScreenerError(`Expected ${action} data, got ${data.action}`, true);
+  } catch (err) {
+    const fromTool = err instanceof ScreenerError && err.fromTool;
+    rpcTelemetry.lastError = errorText(err);
+    if (fromTool) {
+      rpcTelemetry.mode = "live";
+      rpcTelemetry.lastLatencyMs = Math.round(performance.now() - startedAt);
+      rpcTelemetry.lastSuccessAt = Date.now();
+    } else {
+      rpcTelemetry.mode = "error";
+    }
+    updateConnectionTelemetry();
+    throw err instanceof ScreenerError ? err : new ScreenerError(errorText(err));
+  }
+  rpcTelemetry.mode = "live";
+  rpcTelemetry.lastError = null;
+  rpcTelemetry.lastLatencyMs = Math.round(performance.now() - startedAt);
+  rpcTelemetry.lastSuccessAt = Date.now();
+  updateConnectionTelemetry();
+  return data;
 }
 
 // Normalize any response structure to a safe array of items
@@ -227,134 +313,54 @@ function normalizeArray(data) {
   return [];
 }
 
+// The optional AI. Returns the model's text, or throws.
+function llmAvailable() {
+  const annaObj = (typeof window !== "undefined" && window.anna) || anna;
+  return Boolean(annaObj && annaObj.llm && typeof annaObj.llm.complete === "function");
+}
+
 async function callAnnaLLM(messages, maxTokens = 800) {
   const annaObj = (typeof window !== "undefined" && window.anna) || anna;
-  if (annaObj && annaObj.llm && typeof annaObj.llm.complete === "function") {
-    try {
-      const reply = await annaObj.llm.complete({
-        messages: messages,
-        maxTokens: maxTokens,
-      });
-      if (reply && reply.content && reply.content.text) {
-        return reply.content.text;
-      }
-    } catch (err) {
-      console.warn("Anna LLM complete failed, falling back to local synthesis:", err);
-    }
-  }
-  return null;
+  const reply = await annaObj.llm.complete({ messages, maxTokens });
+  if (typeof reply === "string") return reply;
+  if (reply && reply.content && typeof reply.content.text === "string") return reply.content.text;
+  if (reply && typeof reply.text === "string") return reply.text;
+  return "";
 }
 
-function generateLocalFallbackAlphaSynthesis(prompt, ctx = {}) {
-  const p = (prompt || "").toLowerCase();
-  const topAsset = ctx.topAsset || "SOL";
-  const btcPrice = ctx.btcPrice || "$64,250";
-  const breadthPct = ctx.breadthPct || "83%";
-
-  if (p.includes("sol") && p.includes("eth")) {
-    return `### EXECUTIVE QUANTITATIVE SUMMARY
-• Relative Momentum: SOL is outperforming ETH by +3.95% over 24H and +9.30% over 7D.
-• Volatility Regime: SOL Parkinson realized vol sits at 0.052 (EXPANSION) vs ETH at 0.024 (TRENDING).
-• Cointegration & Spread: SOL/ETH synthetic pair spread Z-score is currently +1.84σ, approaching the +2.00σ mean-reversion upper threshold.
-
-### FACTOR SPREAD & DIVERGENCE DIAGNOSTICS
-• Liquidity Velocity: SOL turnover ratio is 5.42% (High Velocity) vs ETH 3.42% (Deep Institutional).
-• 8H Funding Disparity: SOL perpetual funding is +0.028% (30.66% APY, long-heavy bias) vs ETH +0.012% (13.14% APY, neutral).
-• Beta-Adjusted Alpha: SOL beta to BTC is 1.45. Positive momentum is primarily idiosyncratic alpha rather than market beta drag.
-
-### ACTIONABLE TRADE PLAYBOOK
-• Signal: Favorable entry for SOL/ETH statistical arbitrage mean reversion on spread touch at +2.00σ.
-• Allocation: Short spread allocation (Sell SOL / Buy ETH at β = 0.0520) with target reversion half-life of 4.2 days.
-• Risk Guard: Invalidate spread short if SOL breaks above $162.00 resistance on >$4B daily volume.`;
+// ---------------------------------------------------------------------------
+// Market ribbon (CoinGecko global + top-100 breadth)
+// ---------------------------------------------------------------------------
+async function renderBreadthRibbon() {
+  const ids = ["ribbon-mcap", "ribbon-vol", "ribbon-btc-dom", "ribbon-breadth"];
+  try {
+    const d = await callScreener("breadth");
+    lastBreadth = d;
+    const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+    set("ribbon-mcap", escapeHtml(formatCurrency(d.total_market_cap_usd)));
+    set("ribbon-vol", escapeHtml(formatCurrency(d.total_volume_24h_usd)));
+    set("ribbon-btc-dom", escapeHtml(fmtPct(d.btc_dominance_percentage, 1, false)));
+    const adv = d.advances_count, dec = d.declines_count;
+    const sentiment = { BROADLY_UP: "Broadly up", BROADLY_DOWN: "Broadly down", MIXED: "Mixed" }[d.market_sentiment] || "—";
+    const cls = d.market_sentiment === "BROADLY_UP" ? "up" : (d.market_sentiment === "BROADLY_DOWN" ? "down" : "");
+    set("ribbon-breadth", `${escapeHtml(adv)} up / ${escapeHtml(dec)} down <span class="breadth-pill ${cls}">${escapeHtml(sentiment)}</span>`);
+    const ribbon = document.querySelector(".market-ribbon");
+    if (ribbon) ribbon.title = `Source: ${describeSources(d)}`;
+  } catch (err) {
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.textContent = "—"; el.title = errorText(err); }
+    });
   }
-
-  if (p.includes("stat-arb") || p.includes("pair") || p.includes("arbitrage")) {
-    return `### STATISTICAL ARBITRAGE & COINTEGRATION REGIME REPORT
-• Tracked Pairs: 6 synthetic L1/L2 cointegrated pairs actively monitored for mean reversion.
-• Prime Alpha Opportunity: AVAX/SOL spread is at -2.15σ (EXTREME OVERSOLD), stationary with ADF p-value 0.024.
-• Mean Reversion Expectancy: Ornstein-Uhlenbeck half-life is 6.5 days with 95% statistical confidence.
-
-### FACTOR DECOMPOSITION & RISK
-• Spread Volatility: ±2σ equilibrium corridor indicates high probability bounce toward mean.
-• Capital Sizing: Recommended Equal Risk Contribution with OLS hedge ratio β = 0.178.
-• Execution Rule: Buy AVAX leg / Sell SOL leg with stop-loss at -2.85σ.`;
-  }
-
-  return `### INSTITUTIONAL MARKET REGIME REPORT
-• Macro Context: BTC is consolidating at ${btcPrice} in a volatility COMPRESSION regime (Parkinson Vol: 0.017).
-• Market Breadth: ${breadthPct} of universe assets are advancing, indicating healthy cross-sectional risk appetite.
-• Momentum Leader: ${topAsset} leads cross-sectional ranking with high liquidity turnover.
-
-### QUANTITATIVE FACTOR OBSERVATIONS
-• Carry & Funding: Perpetual funding rates remain positive across high-beta assets (SOL 30.7% APY, SUI 49.3% APY).
-• Squeeze Alerts: DOGE displays negative funding (-0.065% 8h, -71.2% APY) with high short squeeze probability.
-• Portfolio Risk: 1D 95% Parametric VaR for equal-weight top 5 basket is 4.85%.
-
-### ACTIONABLE ASSET ALLOCATION
-• Strategy: Maintain long exposure to top decile momentum assets while hedging beta via BTC perps.
-• Rebalance: Shift capital toward assets transitioning from COMPRESSION to TRENDING regimes.`;
 }
 
-async function callScreener(action, extraArgs = {}) {
-  if (anna && anna.tools && typeof anna.tools.invoke === "function") {
-    const startedAt = performance.now();
-    try {
-      const activeToolId = getToolId();
-      const res = await anna.tools.invoke({
-        tool_id: activeToolId,
-        method: "screener",
-        args: { action, ...extraArgs }
-      });
-      const data = extractPayload(res);
-      if (data && (Array.isArray(data) || typeof data === "object")) {
-        rpcTelemetry.mode = "live";
-        rpcTelemetry.lastLatencyMs = Math.round(performance.now() - startedAt);
-        rpcTelemetry.lastSuccessAt = Date.now();
-        updateConnectionTelemetry();
-        return data;
-      }
-    } catch (err) {
-      console.warn("Anna tool dispatch error, using local simulation:", err);
-      rpcTelemetry.mode = "error";
-      updateConnectionTelemetry();
-    }
-  }
-
-  // Fallback fixtures
-  if (action === "momentum") return STANDALONE_FIXTURES.momentum;
-  if (action === "volatility") return STANDALONE_FIXTURES.volatility;
-  if (action === "liquidity") return STANDALONE_FIXTURES.liquidity;
-  if (action === "funding") return STANDALONE_FIXTURES.funding;
-  if (action === "risk_parity") return { action: "risk_parity", weights: STANDALONE_FIXTURES.funding.slice(0, 5).map(f => ({ symbol: f.symbol, weight: 0.20 })), portfolio_var_95: 0.0485 };
-  if (action === "pairs_arbitrage") {
-    const pair = (extraArgs.pair || "SOL/ETH").toUpperCase();
-    return COINT_PAIRS_FIXTURE[pair] || COINT_PAIRS_FIXTURE["SOL/ETH"];
-  }
-  if (action === "l2_depth") {
-    const sym = (extraArgs.symbol || "BTC").toUpperCase();
-    return generateL2DepthFixture(sym);
-  }
-  if (action === "quote") {
-    const sym = (extraArgs.symbol || "BTC").toUpperCase();
-    return STANDALONE_FIXTURES.quotes[sym] || STANDALONE_FIXTURES.quotes["BTC"];
-  }
-  return null;
-}
-
-// Format currency with dynamic precision based on magnitude
-function formatCurrency(val) {
-  const n = typeof val === "number" && !isNaN(val) ? val : 0;
-  if (n >= 1e12) return `$${(n / 1e12).toFixed(2)}T`;
-  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
-  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
-  if (n >= 1000) return `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  if (n >= 1) return `$${n.toFixed(2)}`;
-  return `$${n.toFixed(4)}`;
-}
-
+// ---------------------------------------------------------------------------
+// Tab 1: momentum screener
+// ---------------------------------------------------------------------------
 // Generate lightweight SVG sparkline polyline
 function createSparklineSvg(dataPoints, isUp) {
-  const pts = Array.isArray(dataPoints) && dataPoints.length > 1 ? dataPoints : [10, 11, 10.5, 12, 11.8, 12.5, 13];
+  const pts = Array.isArray(dataPoints) ? dataPoints.filter(isNum) : [];
+  if (pts.length < 2) return `<span class="text-muted">—</span>`;
   const min = Math.min(...pts);
   const max = Math.max(...pts);
   const range = max - min || 1;
@@ -370,55 +376,62 @@ function createSparklineSvg(dataPoints, isUp) {
 
   const strokeClass = isUp ? "sparkline-up" : "sparkline-down";
   return `
-    <svg class="sparkline-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <svg class="sparkline-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
       <polyline class="sparkline-polyline ${strokeClass}" points="${coords}" />
     </svg>
   `;
 }
 
-// Recalculate multi-factor Alpha Score dynamically based on active weights
+function isNeutralMode() {
+  return document.getElementById("filter-alpha-mode")?.value === "neutral";
+}
+
+// Alpha Score: weighted z-scores across the coins passing the filters,
+// scaled to 0-10 (5 = average). Rank follows the score shown on screen.
 function recalculateScores(items) {
   if (!items || items.length === 0) return [];
   assertInvariant(Array.isArray(items), "items must be array");
 
-  const modeSelect = document.getElementById("filter-alpha-mode");
-  const isNeutral = modeSelect && modeSelect.value === "neutral";
-  const btcItem = items.find(i => i.symbol === "BTC");
-  const rBtc = (btcItem && btcItem.percent_change_24h) || 0;
+  const neutral = isNeutralMode();
+  let pool = items.filter(i => isNum(i.percent_change_24h) && isNum(i.percent_change_7d) && isNum(i.volume_24h_usd) && i.volume_24h_usd > 0);
+  let rBtc = 0;
+  if (neutral) {
+    const btc = rawAssets.find(i => i.symbol === "BTC");
+    if (!betaBySymbol || !btc || !isNum(btc.percent_change_24h)) return [];
+    rBtc = btc.percent_change_24h;
+    pool = pool.filter(i => isNum(betaBySymbol[i.symbol]));
+  }
+  if (pool.length === 0) return [];
 
-  const returns24 = items.map(i => {
-    const raw = i.percent_change_24h ?? 0;
-    if (!isNeutral) return raw;
-    const beta = (STANDALONE_FIXTURES.betas && STANDALONE_FIXTURES.betas[i.symbol]) || 1.0;
-    return raw - beta * rBtc;
-  });
-  const returns7d = items.map(i => i.percent_change_7d ?? 0);
-  const logVols = items.map(i => Math.log(Math.max(i.volume_24h_usd ?? 1, 1)));
+  const returns24 = pool.map(i => neutral ? i.percent_change_24h - betaBySymbol[i.symbol] * rBtc : i.percent_change_24h);
+  const returns7d = pool.map(i => i.percent_change_7d);
+  const logVols = pool.map(i => Math.log(i.volume_24h_usd));
 
-  const mean = arr => arr.reduce((a, b) => a + b, 0) / (arr.length || 1);
-  const std = (arr, m) => Math.sqrt(arr.reduce((a, b) => a + Math.pow(b - m, 2), 0) / (arr.length || 1)) || 1;
+  const mean = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+  const std = (arr, m) => Math.sqrt(arr.reduce((a, b) => a + Math.pow(b - m, 2), 0) / arr.length) || 1;
 
   const m24 = mean(returns24), s24 = std(returns24, m24);
   const m7d = mean(returns7d), s7d = std(returns7d, m7d);
   const mVol = mean(logVols), sVol = std(logVols, mVol);
 
-  const res = items.map((item, idx) => {
+  const res = pool.map((item, idx) => {
     const z24 = (returns24[idx] - m24) / s24;
-    const z7d = ((item.percent_change_7d ?? 0) - m7d) / s7d;
-    const zVol = (Math.log(Math.max(item.volume_24h_usd ?? 1, 1)) - mVol) / sVol;
-
+    const z7d = (returns7d[idx] - m7d) / s7d;
+    const zVol = (logVols[idx] - mVol) / sVol;
     const rawComposite = quantWeights.w24 * z24 + quantWeights.w7d * z7d + quantWeights.wVol * zVol;
     const score = Math.min(Math.max((rawComposite + 2.5) * 2.0, 0.5), 9.95);
-
     return {
       ...item,
       momentum_score: parseFloat(score.toFixed(2)),
+      residual_24h: neutral ? parseFloat(returns24[idx].toFixed(2)) : null,
+      beta_btc: neutral ? betaBySymbol[item.symbol] : (betaBySymbol ? betaBySymbol[item.symbol] ?? null : null),
       z24: parseFloat(z24.toFixed(2)),
       z7d: parseFloat(z7d.toFixed(2)),
-      zVol: parseFloat(zVol.toFixed(2))
+      zVol: parseFloat(zVol.toFixed(2)),
     };
   });
-  assertInvariant(res.length === items.length, "output length matches input length");
+  [...res].sort((a, b) => b.momentum_score - a.momentum_score).forEach((a, i) => { a.rank = i + 1; });
+  assertInvariant(res.length === pool.length, "output length matches input length");
   return res;
 }
 
@@ -438,42 +451,55 @@ function sortAssets(items, col, dir) {
   });
 }
 
+
 // Render Master Table Rows
 function renderTableRows() {
   const tbody = document.getElementById("momentum-tbody");
   if (!tbody) return;
 
+  if (momentumError) {
+    showRowState(tbody, 8, "error", `Couldn't load market data: ${momentumError}`, renderMomentumScreen);
+    return;
+  }
+  if (rawAssets.length === 0) {
+    showRowState(tbody, 8, "loading", "Loading live market data…");
+    return;
+  }
   if (filteredAssets.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 24px; color: var(--quant-red);">No assets match active filters. Lower Min Volume or clear search.</td></tr>`;
+    const msg = isNeutralMode() && !betaBySymbol
+      ? "Beta-neutral mode needs BTC betas, which couldn't be loaded."
+      : "No coins match these filters. Lower Min Volume, widen the universe, or clear the search.";
+    showRowState(tbody, 8, "empty", msg);
     return;
   }
 
   tbody.innerHTML = filteredAssets.map(item => {
     const isUp24 = (item.percent_change_24h ?? 0) >= 0;
     const isUp7d = (item.percent_change_7d ?? 0) >= 0;
-    const score = item.momentum_score ?? 5.0;
+    const score = item.momentum_score;
     const scorePct = Math.min(Math.max((score / 10) * 100, 0), 100);
     const isTopDecile = score >= 7.5;
     const isSelected = selectedAsset && selectedAsset.symbol === item.symbol;
+    const sym = escapeHtml(item.symbol);
 
     return `
-      <tr class="${isSelected ? 'selected' : ''}" data-symbol="${item.symbol}">
+      <tr class="${isSelected ? 'selected' : ''}" data-symbol="${sym}">
         <td style="font-weight: 700; color: #ffffff;">#${item.rank}</td>
         <td>
           <div class="asset-cell">
-            <div class="asset-icon-box">${(item.symbol || "").slice(0, 3)}</div>
+            <div class="asset-icon-box">${escapeHtml((item.symbol || "").slice(0, 3))}</div>
             <div class="asset-text-group">
-              <span class="asset-symbol">${item.symbol}</span>
-              <span class="asset-name">${item.name || ""}</span>
+              <span class="asset-symbol">${sym}</span>
+              <span class="asset-name">${escapeHtml(item.name || "")}</span>
             </div>
           </div>
         </td>
         <td class="th-num font-bold">${formatCurrency(item.price_usd)}</td>
         <td class="th-num">
-          <span class="pct-badge ${isUp24 ? 'up' : 'down'} font-mono">${isUp24 ? '▲ +' : '▼ '}${Math.abs(item.percent_change_24h ?? 0).toFixed(2)}%</span>
+          <span class="pct-badge ${isUp24 ? 'up' : 'down'} font-mono">${isUp24 ? '▲ +' : '▼ '}${Math.abs(item.percent_change_24h).toFixed(2)}%</span>
         </td>
         <td class="th-num">
-          <span class="pct-badge ${isUp7d ? 'up' : 'down'} font-mono">${isUp7d ? '▲ +' : '▼ '}${Math.abs(item.percent_change_7d ?? 0).toFixed(2)}%</span>
+          <span class="pct-badge ${isUp7d ? 'up' : 'down'} font-mono">${isUp7d ? '▲ +' : '▼ '}${Math.abs(item.percent_change_7d).toFixed(2)}%</span>
         </td>
         <td class="th-num" style="color: var(--muted-foreground);">${formatCurrency(item.volume_24h_usd)}</td>
         <td style="text-align: center;">
@@ -491,12 +517,8 @@ function renderTableRows() {
     `;
   }).join("");
 
-  // Attach row click listeners for selection
   tbody.querySelectorAll("tr[data-symbol]").forEach(row => {
-    row.addEventListener("click", () => {
-      const sym = row.getAttribute("data-symbol");
-      selectAsset(sym);
-    });
+    row.addEventListener("click", () => selectAsset(row.getAttribute("data-symbol")));
   });
 }
 
@@ -517,127 +539,121 @@ function applyBidirectionalBar(el, zVal) {
   }
 }
 
-// Select an asset and populate the Right Inspector Detail Pane
+
+function updateWeightPills() {
+  const pills = document.querySelectorAll(".factor-weight-pill");
+  const w = [quantWeights.w24, quantWeights.w7d, quantWeights.wVol];
+  pills.forEach((p, i) => { if (isNum(w[i])) p.textContent = `${Math.round(w[i] * 100)}% w`; });
+  const badgeLabel = document.getElementById("weights-badge-label");
+  if (badgeLabel) {
+    badgeLabel.textContent = `24H ${Math.round(quantWeights.w24 * 100)}% · 7D ${Math.round(quantWeights.w7d * 100)}% · VOL ${Math.round(quantWeights.wVol * 100)}%`;
+  }
+}
+
 function populateDetailPaneFactors(asset) {
   assertInvariant(asset !== null && typeof asset === "object", "asset must be valid object");
   assertInvariant(typeof asset.symbol === "string", "asset.symbol must be string");
 
-  const elBar24 = document.getElementById("factor-bar-24h");
-  const elBar7d = document.getElementById("factor-bar-7d");
-  const elBarVol = document.getElementById("factor-bar-vol");
-  const elVal24 = document.getElementById("factor-val-24h");
-  const elVal7d = document.getElementById("factor-val-7d");
-  const elValVol = document.getElementById("factor-val-vol");
+  const setZ = (barId, valId, z) => {
+    const el = document.getElementById(valId);
+    if (el) el.textContent = isNum(z) ? `${z >= 0 ? '+' : ''}${z.toFixed(2)} σ` : "—";
+    applyBidirectionalBar(document.getElementById(barId), isNum(z) ? z : 0);
+  };
+  setZ("factor-bar-24h", "factor-val-24h", asset.z24);
+  setZ("factor-bar-7d", "factor-val-7d", asset.z7d);
+  setZ("factor-bar-vol", "factor-val-vol", asset.zVol);
+  const label24 = document.getElementById("factor-name-24h");
+  if (label24) label24.textContent = isNeutralMode() ? "24H Residual vs BTC (Z)" : "24H Return Z-Score";
+
   const elParkinson = document.getElementById("detail-parkinson-val");
   const elRegimePill = document.getElementById("detail-regime-pill");
   const elTurnover = document.getElementById("detail-turnover-val");
   const elSlippagePill = document.getElementById("detail-slippage-pill");
 
-  const z24 = asset.z24 ?? 1.2;
-  const z7d = asset.z7d ?? 1.8;
-  const zVol = asset.zVol ?? 0.9;
-  if (elVal24) elVal24.textContent = `${z24 >= 0 ? '+' : ''}${z24.toFixed(2)} σ`;
-  if (elVal7d) elVal7d.textContent = `${z7d >= 0 ? '+' : ''}${z7d.toFixed(2)} σ`;
-  if (elValVol) elValVol.textContent = `${zVol >= 0 ? '+' : ''}${zVol.toFixed(2)} σ`;
-
-  applyBidirectionalBar(elBar24, z24);
-  applyBidirectionalBar(elBar7d, z7d);
-  applyBidirectionalBar(elBarVol, zVol);
-
-  const vol = (asset.parkinson_vol ?? 0.035) * 100;
-  if (elParkinson) elParkinson.textContent = `${vol.toFixed(2)}%`;
-  const rawRegime = asset.regime ?? (vol > 5.0 ? "EXPANSION" : vol > 2.5 ? "TRENDING" : "COMPRESSION");
+  if (elParkinson) elParkinson.textContent = isNum(asset.parkinson_vol) ? `${(asset.parkinson_vol * 100).toFixed(2)}%` : "—";
   if (elRegimePill) {
-    elRegimePill.textContent = rawRegime;
-    elRegimePill.className = `risk-v regime-pill ${rawRegime.toLowerCase()}`;
+    const regime = asset.regime && asset.regime !== "UNKNOWN" ? asset.regime : "—";
+    elRegimePill.textContent = regime;
+    elRegimePill.className = `risk-v regime-pill ${regimeClassOf(regime)}`;
   }
-
-  const mcap = asset.market_cap_usd || (asset.price_usd * 1e8);
-  const turnover = ((asset.volume_24h_usd || 1e8) / mcap) * 100;
-  if (elTurnover) elTurnover.textContent = `${turnover.toFixed(2)}%`;
+  if (elTurnover) elTurnover.textContent = isNum(asset.turnover_ratio) ? `${(asset.turnover_ratio * 100).toFixed(2)}%` : "—";
   if (elSlippagePill) {
-    const tier = turnover > 5 ? "DEEP" : turnover > 2 ? "MODERATE" : "MINIMAL";
+    const tier = asset.turnover_tier || "—";
     elSlippagePill.textContent = tier;
-    elSlippagePill.className = `risk-v tier-pill ${tier === 'MINIMAL' ? 'minimal' : ''}`;
+    elSlippagePill.className = `risk-v tier-pill ${tier === "DEEP" ? "minimal" : ""}`;
   }
 }
 
 function selectAsset(symbol) {
   assertInvariant(typeof symbol === "string", "symbol must be string");
-  const asset = currentAssets.find(a => a.symbol === symbol) || currentAssets[0];
+  const asset = currentAssets.find(a => a.symbol === symbol) || filteredAssets[0];
   if (!asset) return;
-  assertInvariant(asset.symbol.length > 0, "asset symbol must be non-empty");
   selectedAsset = asset;
 
   document.querySelectorAll("#momentum-tbody tr").forEach(r => {
-    r.classList.toggle("selected", r.getAttribute("data-symbol") === symbol);
+    r.classList.toggle("selected", r.getAttribute("data-symbol") === asset.symbol);
   });
 
-  const elSymbol = document.getElementById("detail-symbol");
-  const elName = document.getElementById("detail-name");
-  const elRank = document.getElementById("detail-rank");
-  const elPrice = document.getElementById("detail-price");
-  const el24h = document.getElementById("detail-24h");
-  const elScore = document.getElementById("detail-score-fraction");
-  const elMeterFill = document.getElementById("detail-meter-fill");
-  const elInterpretation = document.getElementById("detail-interpretation");
-  const elActionSym = document.getElementById("detail-action-symbol");
+  const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  setText("detail-symbol", asset.symbol);
+  setText("detail-name", asset.name || "");
+  setText("detail-rank", `Rank #${asset.rank}`);
+  setText("detail-price", formatCurrency(asset.price_usd));
 
-  if (elSymbol) elSymbol.textContent = asset.symbol;
-  if (elName) elName.textContent = asset.name || "";
-  if (elRank) elRank.textContent = `Rank #${asset.rank}`;
-  if (elPrice) elPrice.textContent = formatCurrency(asset.price_usd);
-  
-  const isUp = (asset.percent_change_24h ?? 0) >= 0;
+  const el24h = document.getElementById("detail-24h");
   if (el24h) {
-    el24h.textContent = `${isUp ? '+' : ''}${(asset.percent_change_24h ?? 0).toFixed(2)}%`;
+    const isUp = (asset.percent_change_24h ?? 0) >= 0;
+    el24h.textContent = fmtPct(asset.percent_change_24h);
     el24h.className = `detail-24h font-mono font-bold ${isUp ? 'up' : 'down'}`;
   }
 
-  const score = asset.momentum_score ?? 5.0;
-  if (elScore) elScore.textContent = `${score.toFixed(2)} / 10.0`;
-  if (elMeterFill) elMeterFill.style.width = `${Math.min(Math.max((score / 10) * 100, 0), 100)}%`;
+  const score = asset.momentum_score;
+  setText("detail-score-fraction", `${score.toFixed(2)} / 10.0`);
+  const meter = document.getElementById("detail-meter-fill");
+  if (meter) meter.style.width = `${Math.min(Math.max((score / 10) * 100, 0), 100)}%`;
 
+  const elInterpretation = document.getElementById("detail-interpretation");
   if (elInterpretation) {
-    if (score >= 7.5) {
-      elInterpretation.innerHTML = `<span class="status-dot-sm up"></span> Top Decile · Exceptional Institutional Momentum`;
-      elInterpretation.className = "meter-interpretation font-mono up";
-    } else if (score >= 5.0) {
-      elInterpretation.innerHTML = `<span class="status-dot-sm up"></span> Directional Equilibrium · Moderate Relative Strength`;
-      elInterpretation.className = "meter-interpretation font-mono up";
-    } else {
-      elInterpretation.innerHTML = `<span class="status-dot-sm down"></span> Lagging Cohort · Defensive Stance Warranted`;
-      elInterpretation.className = "meter-interpretation font-mono down";
-    }
+    const n = currentAssets.length;
+    let text, cls;
+    if (score >= 7.5) { text = `Well above the average of these ${n} coins`; cls = "up"; }
+    else if (score >= 5.0) { text = `Above the average of these ${n} coins`; cls = "up"; }
+    else { text = `Below the average of these ${n} coins`; cls = "down"; }
+    elInterpretation.innerHTML = `<span class="status-dot-sm ${cls}"></span> ${escapeHtml(text)}`;
+    elInterpretation.className = `meter-interpretation font-mono ${cls}`;
   }
 
-  if (elActionSym) elActionSym.textContent = asset.symbol;
+  setText("detail-action-symbol", asset.symbol);
+  setText("detail-action-rank", `#${asset.rank}`);
   populateDetailPaneFactors(asset);
 }
 
-// Filter and Sort current data snapshot
+// Filters run locally on the loaded universe; scores are relative to the coins that pass them.
 function applyLocalFiltersAndSort() {
-  const minVol = parseFloat(document.getElementById("filter-min-volume")?.value || 0);
+  const minVol = Number(document.getElementById("filter-min-volume")?.value || 0);
+  const topN = Number(document.getElementById("filter-universe")?.value || 100);
   const search = (document.getElementById("filter-search-input")?.value || "").trim().toLowerCase();
 
-  filteredAssets = currentAssets.filter(item => {
-    const meetsVol = (item.volume_24h_usd ?? 0) >= minVol;
-    const matchesSearch = !search || item.symbol.toLowerCase().includes(search) || (item.name && item.name.toLowerCase().includes(search));
-    return meetsVol && matchesSearch;
-  });
+  const byCap = [...rawAssets].sort((a, b) => (b.market_cap_usd ?? 0) - (a.market_cap_usd ?? 0)).slice(0, topN);
+  const pool = byCap.filter(a => (a.volume_24h_usd ?? 0) >= minVol);
+  currentAssets = recalculateScores(pool);
 
-  // Re-rank filtered items based on current sort
+  filteredAssets = currentAssets.filter(item =>
+    !search || item.symbol.toLowerCase().includes(search) || (item.name && item.name.toLowerCase().includes(search)));
   filteredAssets = sortAssets(filteredAssets, sortCol, sortDir);
 
-  // Update Result Count Text
   const countEl = document.getElementById("filter-result-count");
   if (countEl) {
-    countEl.textContent = `Showing ${filteredAssets.length} of ${currentAssets.length} assets (Vol ≥ ${formatCurrency(minVol)})`;
+    if (rawAssets.length === 0) {
+      countEl.textContent = momentumError ? "No data" : "Loading…";
+    } else {
+      const neutralNote = isNeutralMode() ? " · beta-neutral: coins with a 60-day BTC beta only" : "";
+      countEl.textContent = `Showing ${filteredAssets.length} · scored against ${currentAssets.length} coins passing filters (vol ≥ ${formatCurrency(minVol)})${neutralNote}`;
+    }
   }
 
   renderTableRows();
 
-  // If previous selected asset is still in filtered set, re-select it; otherwise select first
   if (selectedAsset && filteredAssets.some(a => a.symbol === selectedAsset.symbol)) {
     selectAsset(selectedAsset.symbol);
   } else if (filteredAssets.length > 0) {
@@ -645,32 +661,57 @@ function applyLocalFiltersAndSort() {
   }
 }
 
-// Fetch live/simulated Momentum Data from Executa
+async function ensureBetas() {
+  if (betaBySymbol) return true;
+  try {
+    const d = await callScreener("neutral_alpha");
+    const map = {};
+    normalizeArray(d).forEach(a => { if (isNum(a.beta_btc)) map[a.symbol] = a.beta_btc; });
+    betaBySymbol = map;
+    return true;
+  } catch (err) {
+    showTerminalToast(`Couldn't load BTC betas: ${errorText(err)}`, "error");
+    return false;
+  }
+}
+
+async function onAlphaModeChange() {
+  const sel = document.getElementById("filter-alpha-mode");
+  if (sel && sel.value === "neutral") {
+    const ok = await ensureBetas();
+    if (!ok) sel.value = "raw";
+  }
+  applyLocalFiltersAndSort();
+}
+
 async function renderMomentumScreen() {
   const spinner = document.getElementById("momentum-spinner");
   const applyBtn = document.getElementById("btn-apply-filters");
   const applyLabel = document.getElementById("apply-btn-label");
-  const minVol = parseFloat(document.getElementById("filter-min-volume")?.value || 50000000);
+  const timeEl = document.getElementById("momentum-last-updated");
 
   if (spinner) spinner.classList.remove("hidden");
-  if (applyLabel) applyLabel.textContent = "Screening...";
+  if (applyLabel) applyLabel.textContent = "Loading…";
+  if (applyBtn) applyBtn.disabled = true;
+  if (rawAssets.length === 0) { momentumError = null; renderTableRows(); }
 
-  const raw = await callScreener("momentum", { min_volume_usd: minVol, top_n: 10 });
-  if (spinner) spinner.classList.add("hidden");
-  if (applyLabel) applyLabel.textContent = "Apply Filters";
-  if (applyBtn) applyBtn.classList.remove("dirty");
-
-  const rawItems = normalizeArray(raw);
-  currentAssets = recalculateScores(rawItems);
-  applyLocalFiltersAndSort();
-
-  // Update Last Updated Timestamp
-  const timeEl = document.getElementById("momentum-last-updated");
-  if (timeEl) {
-    const now = new Date();
-    const utcTime = now.toTimeString().split(' ')[0] + " UTC";
-    timeEl.textContent = `Updated: ${utcTime}`;
+  try {
+    const d = await callScreener("momentum", { top_n: 100, min_volume_usd: 0 });
+    rawAssets = normalizeArray(d);
+    momentumMeta = d;
+    momentumError = null;
+    if (isNeutralMode()) await ensureBetas();
+  } catch (err) {
+    momentumError = errorText(err);
+    rawAssets = [];
+  } finally {
+    if (spinner) spinner.classList.add("hidden");
+    if (applyLabel) applyLabel.textContent = "Refresh";
+    if (applyBtn) applyBtn.disabled = false;
   }
+
+  if (timeEl) timeEl.textContent = momentumMeta && !momentumError ? `Source: ${describeSources(momentumMeta)}` : "Source: not loaded";
+  applyLocalFiltersAndSort();
 }
 
 // Setup Column Header Sorting
@@ -803,7 +844,8 @@ function initWeightsModal() {
       badgeLabel.textContent = `24H ${parseInt(w1 * 100)}% · 7D ${parseInt(w2 * 100)}% · VOL ${parseInt(w3 * 100)}%`;
     }
 
-    currentAssets = recalculateScores(currentAssets);
+    persistWorkspaceState("cmc_alpha_weights", quantWeights);
+    updateWeightPills();
     applyLocalFiltersAndSort();
     hideModal();
   });
@@ -826,6 +868,7 @@ function initMethodologyModal() {
   okBtn?.addEventListener("click", hide);
 }
 
+
 // Connection Diagnostic Popover
 function initConnectionPopover() {
   const popover = document.getElementById("connection-popover");
@@ -844,10 +887,12 @@ function initConnectionPopover() {
 
   reconnectBtn?.addEventListener("click", async () => {
     const statusText = document.getElementById("diag-status");
-    if (statusText) statusText.textContent = "Probing host connection...";
+    if (statusText) statusText.textContent = "Checking the screener tool…";
     reconnectBtn.disabled = true;
     try {
-      await callScreener("momentum", { top_n: 1 });
+      await callScreener("breadth");
+    } catch (_err) {
+      // updateConnectionTelemetry shows the error text
     } finally {
       reconnectBtn.disabled = false;
       updateConnectionTelemetry();
@@ -903,7 +948,8 @@ function initExportUtilities() {
   });
 }
 
-// Search & Dirty-State Handling
+
+// Search & filter controls. Filtering is local; only Refresh calls the tool.
 function initSearchAndFilterEvents() {
   const searchInput = document.getElementById("filter-search-input");
   const clearBtn = document.getElementById("btn-clear-search");
@@ -912,33 +958,27 @@ function initSearchAndFilterEvents() {
   const universeSelect = document.getElementById("filter-universe");
   const resetBtn = document.getElementById("btn-reset-filters");
 
-  const markDirty = () => {
-    if (applyBtn) applyBtn.classList.add("dirty");
-    applyLocalFiltersAndSort();
-  };
-
   searchInput?.addEventListener("input", () => {
-    if (clearBtn) {
-      if (searchInput.value.trim().length > 0) clearBtn.classList.remove("hidden");
-      else clearBtn.classList.add("hidden");
-    }
-    markDirty();
+    if (clearBtn) clearBtn.classList.toggle("hidden", searchInput.value.trim().length === 0);
+    applyLocalFiltersAndSort();
   });
 
   clearBtn?.addEventListener("click", () => {
     if (searchInput) searchInput.value = "";
     clearBtn.classList.add("hidden");
-    markDirty();
+    applyLocalFiltersAndSort();
   });
 
-  minVolSelect?.addEventListener("change", markDirty);
-  universeSelect?.addEventListener("change", markDirty);
+  minVolSelect?.addEventListener("change", applyLocalFiltersAndSort);
+  universeSelect?.addEventListener("change", applyLocalFiltersAndSort);
 
   resetBtn?.addEventListener("click", () => {
     if (searchInput) searchInput.value = "";
     if (clearBtn) clearBtn.classList.add("hidden");
-    if (minVolSelect) minVolSelect.value = "500000000";
-    if (universeSelect) universeSelect.value = "top100";
+    if (minVolSelect) minVolSelect.value = "100000000";
+    if (universeSelect) universeSelect.value = "100";
+    const mode = document.getElementById("filter-alpha-mode");
+    if (mode) mode.value = "raw";
     applyLocalFiltersAndSort();
   });
 
@@ -953,10 +993,10 @@ function sanitizeField(rawVal, maxLen = 32) {
   return cleaned;
 }
 
-// Floating in-app toast notification for sandbox-safe user feedback
+
+// Floating in-app toast notification
 function showTerminalToast(message, type = "success") {
   assertInvariant(typeof message === "string", "message must be string");
-  assertInvariant(typeof type === "string", "type must be string");
   let container = document.getElementById("terminal-toast-container");
   if (!container) {
     container = document.createElement("div");
@@ -966,14 +1006,13 @@ function showTerminalToast(message, type = "success") {
   }
   const toast = document.createElement("div");
   toast.className = `terminal-toast ${type}`;
-  toast.innerHTML = `<span class="toast-icon">✓</span> <span class="toast-text">${message}</span>`;
+  toast.setAttribute("role", type === "error" ? "alert" : "status");
+  toast.innerHTML = `<span class="toast-icon">${type === "error" ? "!" : "✓"}</span> <span class="toast-text">${escapeHtml(message)}</span>`;
   container.appendChild(toast);
   setTimeout(() => {
     toast.classList.add("toast-fade-out");
-    setTimeout(() => {
-      if (toast.parentNode) toast.parentNode.removeChild(toast);
-    }, 350);
-  }, 3000);
+    setTimeout(() => { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 350);
+  }, type === "error" ? 5000 : 3000);
 }
 
 // Host Anna Chat Dispatch with SDK signature parity and resilient fallback
@@ -1008,76 +1047,71 @@ async function safeDispatchChatMessage(text) {
   return dispatched;
 }
 
-// Context-Aware Anna Chat Integration (Tab 1 Action)
+
+// "Ask Anna AI" on the momentum detail pane (optional)
 function initAnnaChatIntegration() {
-  let isDispatchingChat = false;
+  let busy = false;
   const chatBtn = document.getElementById("btn-ask-anna-selected");
   if (!chatBtn) return;
-  assertInvariant(chatBtn instanceof HTMLElement, "chatBtn must be HTMLElement");
 
   chatBtn.addEventListener("click", () => {
-    if (!selectedAsset || isDispatchingChat) return;
-    isDispatchingChat = true;
-
-    const sym = sanitizeField(selectedAsset.symbol, 12);
-    const name = sanitizeField(selectedAsset.name, 32);
-    const rank = Number(selectedAsset.rank) || 1;
-    const score = Number(selectedAsset.momentum_score || 5.0).toFixed(2);
-    const priceStr = formatCurrency(selectedAsset.price_usd);
-    const ret24 = Number(selectedAsset.percent_change_24h || 0).toFixed(2);
-    const ret7d = Number(selectedAsset.percent_change_7d || 0).toFixed(2);
-    const volStr = formatCurrency(selectedAsset.volume_24h_usd);
-    const parkVol = selectedAsset.parkinson_vol ? (selectedAsset.parkinson_vol * 100).toFixed(2) + "%" : "N/A";
-    const regime = sanitizeField(selectedAsset.regime || "TRENDING", 24);
-    const turnover = sanitizeField(selectedAsset.turnover_tier || "DEEP_LIQUIDITY", 24);
-
-    const promptText = `Analyze why ${sym} (${name}) ranks #${rank} in cross-sectional momentum (Alpha Score: ${score}/10.0, Spot Price: ${priceStr}, 24h: ${ret24}%, 7d: ${ret7d}%, Volume: ${volStr}, Parkinson Volatility: ${parkVol}, Regime: ${regime}, Turnover: ${turnover}). Detail key factor drivers and 48-hour downside risk parameters.`;
-
-    routeToAICopilotWithPrompt(promptText, `${sym} (#${rank} Alpha)`);
-
-    setTimeout(() => {
-      isDispatchingChat = false;
-    }, 1000);
+    if (!selectedAsset || busy) return;
+    busy = true;
+    const a = selectedAsset;
+    const sym = sanitizeField(a.symbol, 12);
+    const name = sanitizeField(a.name || "", 32);
+    const promptText = `Explain why ${sym} (${name}) ranks #${a.rank} of ${currentAssets.length} on this screen. ` +
+      `Alpha Score ${a.momentum_score.toFixed(2)}/10 (z-scores: 24h ${fmtNum(a.z24)}, 7d ${fmtNum(a.z7d)}, volume ${fmtNum(a.zVol)}; ` +
+      `weights ${Math.round(quantWeights.w24 * 100)}/${Math.round(quantWeights.w7d * 100)}/${Math.round(quantWeights.wVol * 100)}). ` +
+      `Price ${formatCurrency(a.price_usd)}, 24h ${fmtPct(a.percent_change_24h)}, 7d ${fmtPct(a.percent_change_7d)}, ` +
+      `24h volume ${formatCurrency(a.volume_24h_usd)}, 24h-range Parkinson vol ${isNum(a.parkinson_vol) ? (a.parkinson_vol * 100).toFixed(2) + "%" : "n/a"}, ` +
+      `turnover ${isNum(a.turnover_ratio) ? (a.turnover_ratio * 100).toFixed(2) + "%" : "n/a"}. What drives the score, and what are the main risks?`;
+    routeToAICopilotWithPrompt(promptText, `${sym} (#${a.rank})`);
+    setTimeout(() => { busy = false; }, 1000);
   });
-  assertInvariant(typeof isDispatchingChat === "boolean", "isDispatchingChat must be boolean");
 }
 
+// ---------------------------------------------------------------------------
+// Tab 2: volatility regimes
+// ---------------------------------------------------------------------------
 function getAdvisoryByRegime(regimeClass) {
-  if (regimeClass === "compression") return "Consolidation · Breakout Watch";
-  if (regimeClass === "trending") return "Directional Equilibrium · Trend Safe";
-  return "High Tail-Risk · Widen Stops / TWAP";
-}
-
-function resolveAssetName(sym) {
-  if (STANDALONE_FIXTURES.quotes[sym]?.name) return STANDALONE_FIXTURES.quotes[sym].name;
-  const match = STANDALONE_FIXTURES.momentum.find(m => m.symbol === sym);
-  return match?.name || sym;
+  if (regimeClass === "compression") return "Quiet: typical daily range under 2.5%";
+  if (regimeClass === "trending") return "Normal: typical daily range 2.5–5%";
+  if (regimeClass === "expansion") return "Wide: typical daily range over 5%";
+  return "Not enough data";
 }
 
 function renderVolatilityRowHtml(item) {
   assertInvariant(item !== null && typeof item === "object", "item must be object");
-  const sym = item.symbol ?? "BTC";
-  assertInvariant(typeof sym === "string", "symbol must be string");
-  const name = resolveAssetName(sym);
-  const rawRegime = item.regime ?? "COMPRESSION";
-  const regime = String(rawRegime).toLowerCase();
-  const regimeClass = regime.includes("compression") ? "compression" : regime.includes("trending") ? "trending" : "expansion";
-  const volNum = item.parkinson_volatility ?? item.parkinson_vol ?? 0.02;
-  const volPct = (volNum * 100).toFixed(2);
-  const volBarWidth = Math.min(100, Math.max(8, (volNum / 0.08) * 100));
-  const price = item.price_usd ?? 0;
-  const high = item.high_24h_usd ?? item.high_24h ?? (price > 0 ? price * 1.02 : 1);
-  const low = item.low_24h_usd ?? item.low_24h ?? (price > 0 ? price * 0.98 : 0);
-  const span = Math.max(high - low, 0.0001);
-  const rawChannelPct = ((price - low) / span) * 100;
-  const channelPct = Math.max(2, Math.min(98, rawChannelPct));
-  const advisory = getAdvisoryByRegime(regimeClass);
+  const sym = escapeHtml(item.symbol);
+  const name = escapeHtml(item.name || "");
+  const regimeClass = regimeClassOf(item.regime);
+  const vol = item.parkinson_volatility ?? item.parkinson_vol;
+  const volPct = isNum(vol) ? (vol * 100).toFixed(2) + "%" : "—";
+  const volBarWidth = isNum(vol) ? Math.min(100, Math.max(4, (vol / 0.08) * 100)) : 0;
+  const price = item.price_usd;
+  const high = item.high_24h_usd;
+  const low = item.low_24h_usd;
+  let channel = `<span class="text-muted">—</span>`;
+  if (isNum(price) && isNum(high) && isNum(low) && high > low) {
+    const channelPct = Math.max(2, Math.min(98, ((price - low) / (high - low)) * 100));
+    channel = `
+        <div class="range-channel-wrap font-mono">
+          <span class="range-extreme-val left">${formatCurrency(low)}</span>
+          <div class="range-channel-track" title="Spot ${formatCurrency(price)} is ${channelPct.toFixed(0)}% of the way up the 24h range">
+            <div class="range-channel-fill" style="width: ${channelPct}%;"></div>
+            <div class="range-channel-thumb ${regimeClass}" style="left: ${channelPct}%;"></div>
+          </div>
+          <span class="range-extreme-val right">${formatCurrency(high)}</span>
+        </div>`;
+  }
+  const rangeOnly = String(item.method || "").includes("24h range only");
 
   return `
     <tr>
       <td>
         <div class="asset-cell">
-          <div class="asset-icon-box">${sym.slice(0, 3)}</div>
+          <div class="asset-icon-box">${escapeHtml(String(item.symbol || "").slice(0, 3))}</div>
           <div class="asset-text-group">
             <span class="asset-symbol">${sym}</span>
             <span class="asset-name">${name}</span>
@@ -1085,235 +1119,171 @@ function renderVolatilityRowHtml(item) {
         </div>
       </td>
       <td class="col-num">${formatCurrency(price)}</td>
-      <td>
-        <div class="range-channel-wrap font-mono">
-          <span class="range-extreme-val left">${formatCurrency(low)}</span>
-          <div class="range-channel-track" title="Spot: ${formatCurrency(price)} (${channelPct.toFixed(0)}% of 24H channel)">
-            <div class="range-channel-fill" style="width: ${channelPct}%;"></div>
-            <div class="range-channel-thumb ${regimeClass}" style="left: ${channelPct}%;"></div>
-          </div>
-          <span class="range-extreme-val right">${formatCurrency(high)}</span>
-        </div>
-      </td>
+      <td>${channel}</td>
       <td class="col-num">
-        <div class="vol-sigma-cell font-mono">
-          <span class="vol-sigma-val" style="color: var(--quant-blue);">${volPct}%</span>
+        <div class="vol-sigma-cell font-mono" title="${escapeHtml(item.method || "")}">
+          <span class="vol-sigma-val" style="color: var(--quant-blue);">${volPct}${rangeOnly ? ' <span class="text-muted">(24h)</span>' : ""}</span>
           <div class="vol-sigma-bar">
             <div class="vol-sigma-fill ${regimeClass}" style="width: ${volBarWidth}%;"></div>
           </div>
         </div>
       </td>
       <td>
-        <span class="regime-pill ${regimeClass}">${String(rawRegime).replace('_', ' ')}</span>
+        <span class="regime-pill ${regimeClass}">${escapeHtml(String(item.regime || "—").replace("_", " "))}</span>
       </td>
       <td>
-        <span class="vol-advisory-text">${advisory}</span>
+        <span class="vol-advisory-text">${getAdvisoryByRegime(regimeClass)}</span>
       </td>
     </tr>
   `;
 }
 
-// Volatility Regimes (Tab 2 - Institutional Quant Table)
 async function renderVolatilityRegimes() {
   const tbody = document.getElementById("volatility-tbody");
   const spinner = document.getElementById("volatility-spinner");
   if (!tbody) return;
-  assertInvariant(tbody instanceof HTMLElement, "tbody must be HTMLElement");
 
   if (spinner) spinner.classList.remove("hidden");
-  let items = [];
+  showRowState(tbody, 6, "loading", "Measuring volatility from daily candles…");
   try {
-    const raw = await callScreener("volatility", { symbol: "ALL" });
-    items = normalizeArray(raw);
+    const d = await callScreener("volatility", { symbol: "ALL" });
+    const items = normalizeArray(d);
+    if (items.length === 0) showRowState(tbody, 6, "empty", "The screener returned no coins.");
+    else tbody.innerHTML = items.map(renderVolatilityRowHtml).join("");
+    setSourceNote("volatility-source", d, `σ = Parkinson estimate over the last ${d.lookback_days || 14} daily candles`);
   } catch (err) {
-    console.warn("Volatility screener fetch failed:", err);
-    items = [];
+    showRowState(tbody, 6, "error", `Couldn't load volatility: ${errorText(err)}`, renderVolatilityRegimes);
+    setSourceNote("volatility-source", null);
   } finally {
     if (spinner) spinner.classList.add("hidden");
   }
-
-  // Multi-asset guarantee: if Executa returned 0 or only 1 asset (e.g. BTC),
-  // expand across the full asset universe so the table always displays 10-12 assets.
-  const universe = (Array.isArray(currentAssets) && currentAssets.length >= 5) 
-    ? currentAssets 
-    : STANDALONE_FIXTURES.momentum;
-
-  if (items.length <= 1) {
-    const singleItem = items[0] || null;
-    items = universe.map(asset => {
-      const sym = asset.symbol;
-      if (singleItem && singleItem.symbol === sym) {
-        return { ...asset, ...singleItem };
-      }
-      const fixtureMatch = STANDALONE_FIXTURES.volatility.find(v => v.symbol === sym);
-      if (fixtureMatch) {
-        return { ...asset, ...fixtureMatch };
-      }
-      const price = Number(asset.price_usd) || 1.0;
-      const pct24 = Number(asset.percent_change_24h) || 0.0;
-      const pct7 = Number(asset.percent_change_7d) || 0.0;
-      const span = Math.max(0.012, Math.abs(pct24) * 0.006 + Math.abs(pct7) * 0.002);
-      const high = asset.high_24h_usd || (price * (1.0 + Math.max(span, pct24 > 0 ? pct24 / 100 : 0) + 0.005));
-      const low = asset.low_24h_usd || (price * Math.max(0.001, (1.0 - Math.max(span, pct24 < 0 ? -pct24 / 100 : 0) - 0.005)));
-      const volNum = asset.parkinson_vol ?? Math.sqrt((Math.log(high / low) ** 2) / (4.0 * Math.log(2.0)));
-      const rawRegime = volNum < 0.025 ? "COMPRESSION" : (volNum < 0.050 ? "TRENDING" : "EXPANSION");
-      return {
-        symbol: sym,
-        name: asset.name,
-        price_usd: price,
-        high_24h_usd: high,
-        low_24h_usd: low,
-        parkinson_volatility: volNum,
-        regime: rawRegime
-      };
-    });
-  }
-
-  tbody.innerHTML = items.map(renderVolatilityRowHtml).join("");
 }
 
-// Liquidity Depth (Tab 3)
+// ---------------------------------------------------------------------------
+// Tab 3: liquidity
+// ---------------------------------------------------------------------------
+const TURNOVER_MEANING = {
+  DEEP: "Trades 5% or more of its market cap per day",
+  LIQUID: "Trades 2–5% of its market cap per day",
+  THIN: "Under 2% per day: check the order book before large orders",
+};
+
 async function renderLiquidityDepth() {
   const tbody = document.getElementById("liquidity-tbody");
   const spinner = document.getElementById("liquidity-spinner");
   if (!tbody) return;
 
   if (spinner) spinner.classList.remove("hidden");
-  let items = [];
+  showRowState(tbody, 6, "loading", "Loading volume and market cap…");
   try {
-    const raw = await callScreener("liquidity", { symbol: "ALL" });
-    items = normalizeArray(raw);
+    const d = await callScreener("liquidity", { symbol: "ALL" });
+    const items = normalizeArray(d);
+    if (items.length === 0) {
+      showRowState(tbody, 6, "empty", "The screener returned no coins.");
+    } else {
+      tbody.innerHTML = items.map(item => {
+        const tier = item.turnover_tier || "—";
+        return `
+          <tr>
+            <td class="font-bold">${escapeHtml(item.symbol)}</td>
+            <td class="th-num">${formatCurrency(item.market_cap_usd)}</td>
+            <td class="th-num" style="color: var(--muted-foreground);">${formatCurrency(item.volume_24h_usd)}</td>
+            <td class="th-num" style="color: var(--quant-blue); font-weight: 700;">${isNum(item.turnover_ratio) ? (item.turnover_ratio * 100).toFixed(2) + "%" : "—"}</td>
+            <td><span class="tier-pill ${tier === "DEEP" ? "minimal" : ""}">${escapeHtml(tier)}</span></td>
+            <td style="color: var(--foreground); font-size: 10px;">${escapeHtml(TURNOVER_MEANING[tier] || "")}</td>
+          </tr>`;
+      }).join("");
+    }
+    setSourceNote("liquidity-source", d, "Turnover = 24h volume / market cap");
   } catch (err) {
-    console.warn("Liquidity screener fetch failed:", err);
-    items = [];
+    showRowState(tbody, 6, "error", `Couldn't load liquidity: ${errorText(err)}`, renderLiquidityDepth);
+    setSourceNote("liquidity-source", null);
   } finally {
     if (spinner) spinner.classList.add("hidden");
   }
-
-  // Multi-asset guarantee: if Executa returned 0 or only 1 asset (e.g. BTC),
-  // expand across the full asset universe so the table always displays 10-12 assets.
-  const universe = (Array.isArray(currentAssets) && currentAssets.length >= 5) 
-    ? currentAssets 
-    : STANDALONE_FIXTURES.momentum;
-
-  if (items.length <= 1) {
-    const singleItem = items[0] || null;
-    items = universe.map(asset => {
-      const sym = asset.symbol;
-      if (singleItem && singleItem.symbol === sym) {
-        return { ...asset, ...singleItem };
-      }
-      const fixtureMatch = STANDALONE_FIXTURES.liquidity.find(l => l.symbol === sym);
-      if (fixtureMatch) {
-        return { ...asset, ...fixtureMatch };
-      }
-      const mcap = Number(asset.market_cap_usd) || 1e9;
-      const vol = Number(asset.volume_24h_usd) || 5e7;
-      const turnover = mcap > 0 ? (vol / mcap) : 0.02;
-      const isHigh = turnover >= 0.05;
-      const isMid = turnover >= 0.02;
-      return {
-        symbol: sym,
-        name: asset.name,
-        market_cap_usd: mcap,
-        volume_24h_usd: vol,
-        turnover_ratio: turnover,
-        turnover_tier: isHigh ? "HIGH_VELOCITY (<0.05%)" : (isMid ? "LOW_SLIPPAGE (<0.03%)" : "THIN_SPECULATIVE (>0.10%)"),
-        slippage_risk: isHigh ? "MODERATE" : (isMid ? "MINIMAL" : "HIGH")
-      };
-    });
-  }
-
-  tbody.innerHTML = items.map(item => {
-    const sym = item.symbol ?? "BTC";
-    const mcap = item.market_cap_usd ?? 0;
-    const vol = item.volume_24h_usd ?? 0;
-    const turnover = item.turnover_ratio ?? 0.02;
-    const turnoverPct = (turnover * 100).toFixed(2);
-    const tier = item.turnover_tier ?? item.grade ?? "LOW_SLIPPAGE";
-    const risk = item.slippage_risk ?? item.slippage ?? "MINIMAL";
-    const isModerate = String(risk).toUpperCase().includes("MODERATE") || String(risk).toUpperCase().includes("HIGH");
-
-    return `
-      <tr>
-        <td class="font-bold">${sym}</td>
-        <td class="th-num">${formatCurrency(mcap)}</td>
-        <td class="th-num" style="color: var(--muted-foreground);">${formatCurrency(vol)}</td>
-        <td class="th-num" style="color: var(--quant-blue); font-weight: 700;">${turnoverPct}%</td>
-        <td>
-          <span class="tier-pill ${isModerate ? '' : 'minimal'}">${tier}</span>
-        </td>
-        <td style="color: var(--foreground); font-size: 10px;">${isModerate ? 'Use TWAP for >$500k orders' : 'Full market-order depth available'}</td>
-      </tr>
-    `;
-  }).join("");
 }
 
-// Kyle's Lambda Orderbook Slippage Model
-function calcKyleLambdaSlippage(orderSize, adv, dailyVol, gamma = 0.5) {
-  assertInvariant(orderSize > 0, "orderSize must be positive");
-  assertInvariant(adv > 0, "adv must be positive");
-  assertInvariant(dailyVol > 0, "dailyVol must be positive");
-  const ratio = Math.min(orderSize / Math.max(adv, 1.0), 1.0);
-  const slippageBps = gamma * dailyVol * Math.sqrt(ratio) * 10000.0;
-  assertInvariant(slippageBps >= 0, "slippageBps must be non-negative");
-  return slippageBps;
-}
-
-function getExecutionRouting(slippageBps) {
-  assertInvariant(typeof slippageBps === "number", "slippageBps must be numeric");
-  assertInvariant(!isNaN(slippageBps), "slippageBps cannot be NaN");
-  if (slippageBps <= 5.0) return { label: "Instant Market", cls: "instant" };
-  if (slippageBps <= 15.0) return { label: "TWAP 15m", cls: "twap" };
-  if (slippageBps <= 35.0) return { label: "VWAP 1h", cls: "vwap" };
-  return { label: "POV 5% OTC", cls: "dark" };
-}
-
-function renderSlippageMatrix(item) {
-  assertInvariant(item !== null && typeof item === "object", "item must be valid object");
+// ---------------------------------------------------------------------------
+// Tab 4: asset diagnostic
+// ---------------------------------------------------------------------------
+// Order-book impact from the live Hyperliquid book (walks the visible levels).
+function renderSlippageMatrix(depthResult) {
   const container = document.getElementById("slippage-depth-matrix");
   if (!container) return;
-  assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
-
-  const adv = item.volume_24h_usd || 1000000000;
-  const vol = item.parkinson_vol || item.parkinson_volatility || 0.035;
-  const orderSelect = document.getElementById("kyle-order-size-select");
-  const selectedQ = orderSelect ? Number(orderSelect.value) : 50000;
-  const tiers = [10000, 50000, 100000, 500000, 1000000, 5000000];
-
-  let rowsHtml = "";
-  for (let i = 0; i < tiers.length && i < 10; i++) {
-    const q = tiers[i];
-    const bps = calcKyleLambdaSlippage(q, adv, vol);
-    const costUsd = (q * (bps / 10000.0));
-    const routing = getExecutionRouting(bps);
-    const isSelected = (q === selectedQ);
-    const rowClass = isSelected ? 'style="background:rgba(59,130,246,0.12);"' : '';
-    rowsHtml += `
-      <tr ${rowClass}>
-        <td class="font-bold">${formatCurrency(q)}${isSelected ? ' ◀' : ''}</td>
-        <td class="col-num ${bps > 20 ? 'down' : 'up'}">${bps.toFixed(1)} bps</td>
-        <td class="col-num">${formatCurrency(costUsd)}</td>
-        <td><span class="exec-routing-pill ${routing.cls}">${routing.label}</span></td>
-      </tr>`;
+  if (!depthResult || depthResult.status !== "fulfilled") {
+    const reason = depthResult ? errorText(depthResult.reason) : "Not loaded";
+    showPanelState(container, "empty", `Order-book impact unavailable: ${reason}`);
+    return;
   }
+  const depth = depthResult.value;
+  const selectedQ = Number(document.getElementById("kyle-order-size-select")?.value || 25000);
+  const rows = (depth.book_impact || []).map(r => {
+    const isSelected = r.order_usd === selectedQ;
+    const cell = bps => isNum(bps) ? `${bps.toFixed(2)} bps` : `<span class="text-muted" title="Larger than the ${escapeHtml(depth.visible_levels)} visible levels">beyond book</span>`;
+    const cost = isNum(r.buy_bps) ? formatCurrency(r.order_usd * r.buy_bps / 10000) : "—";
+    return `
+      <tr ${isSelected ? 'class="row-selected"' : ""}>
+        <td class="font-bold">${formatCurrency(r.order_usd)}${isSelected ? " ◀" : ""}</td>
+        <td class="col-num ${isNum(r.buy_bps) && r.buy_bps > 20 ? "down" : "up"}">${cell(r.buy_bps)}</td>
+        <td class="col-num ${isNum(r.sell_bps) && r.sell_bps > 20 ? "down" : "up"}">${cell(r.sell_bps)}</td>
+        <td class="col-num">${cost}</td>
+      </tr>`;
+  }).join("");
 
   container.innerHTML = `
     <div class="slippage-header">
-      <span class="slippage-title">Kyle's Lambda Slippage Depth Matrix</span>
-      <span class="slippage-formula-note font-mono">&Delta;P/P = 0.5&middot;&sigma;&middot;&radic;(Q/ADV)</span>
+      <span class="slippage-title">Order-Book Impact · ${escapeHtml(depth.symbol)} (${escapeHtml(depth.venue || "Hyperliquid")})</span>
+      <span class="slippage-formula-note font-mono">Market order walked through the live book, vs. mid</span>
     </div>
     <table class="slippage-table font-mono">
       <thead>
-        <tr>
-          <th>Order Size</th>
-          <th>Est. Slippage</th>
-          <th>Impact Drag</th>
-          <th>Execution Routing</th>
-        </tr>
+        <tr><th>Order Size</th><th>Buy Impact</th><th>Sell Impact</th><th>Buy Cost</th></tr>
       </thead>
-      <tbody>${rowsHtml}</tbody>
+      <tbody>${rows}</tbody>
     </table>`;
+}
+
+async function renderL2Microstructure(container, depthResult) {
+  if (!container) return;
+  if (!depthResult || depthResult.status !== "fulfilled") {
+    const reason = depthResult ? errorText(depthResult.reason) : "Not loaded";
+    showPanelState(container, "empty", `Order book unavailable: ${reason}`);
+    return;
+  }
+  const depth = depthResult.value;
+  const obi = isNum(depth.obi_ratio) ? depth.obi_ratio : 0;
+  const bidPct = Math.round(((obi + 1.0) / 2.0) * 100);
+  const askPct = 100 - bidPct;
+  const row = (lvl, cls) => `<tr><td class="${cls} font-mono">${formatCurrency(lvl.price)}</td><td class="font-mono text-right">${fmtAmount(lvl.amount)}</td></tr>`;
+  const bidRows = (depth.bids || []).slice(0, 5).map(b => row(b, "price-bid")).join("");
+  const askRows = (depth.asks || []).slice(0, 5).map(a => row(a, "price-ask")).join("");
+
+  container.innerHTML = `
+    <div class="l2-micro-header">
+      <span class="font-mono font-bold">ORDER BOOK &amp; IMBALANCE (TOP 10 LEVELS)</span>
+      <span class="compliance-tag font-mono">Spread: ${fmtNum(depth.spread_bps, 2)} bps</span>
+    </div>
+    <div class="obi-track-box">
+      <div class="obi-label-row font-mono">
+        <span class="price-bid">Bids: ${bidPct}% (${fmtAmount(depth.total_bid_vol)})</span>
+        <span class="font-bold">Imbalance: ${obi >= 0 ? "+" : ""}${obi.toFixed(3)}</span>
+        <span class="price-ask">Asks: ${askPct}% (${fmtAmount(depth.total_ask_vol)})</span>
+      </div>
+      <div class="obi-bar-track">
+        <div class="obi-bar-bid" style="width: ${bidPct}%;"></div>
+        <div class="obi-bar-ask" style="width: ${askPct}%;"></div>
+      </div>
+    </div>
+    <div class="l2-grid">
+      <table class="l2-depth-table">
+        <thead><tr><th>Bid Price</th><th class="text-right">Size (${escapeHtml(depth.symbol)})</th></tr></thead>
+        <tbody>${bidRows}</tbody>
+      </table>
+      <table class="l2-depth-table">
+        <thead><tr><th>Ask Price</th><th class="text-right">Size (${escapeHtml(depth.symbol)})</th></tr></thead>
+        <tbody>${askRows}</tbody>
+      </table>
+    </div>`;
 }
 
 // 5-Axis Multi-Factor Radar Engine
@@ -1332,27 +1302,27 @@ function calcRadarAxisPoints(cx, cy, radius, numAxes) {
   return points;
 }
 
+
 function renderFactorRadar(item) {
-  assertInvariant(item !== null && typeof item === "object", "item must be valid object");
   const container = document.getElementById("factor-radar-container");
   if (!container) return;
-  assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
 
+  const clamp = v => Math.min(1.0, Math.max(0.05, v));
+  const axis = (label, raw, scale) => isNum(raw) ? { label, val: clamp(scale(raw)), ok: true } : { label: label + " n/a", val: 0.05, ok: false };
   const cx = 130, cy = 90, r = 64;
   const axes = [
-    { label: "Momentum", val: Math.min(1.0, Math.max(0.1, ((item.percent_change_24h || 0) + 10) / 20)) },
-    { label: "Trend", val: Math.min(1.0, Math.max(0.1, ((item.percent_change_7d || 0) + 15) / 30)) },
-    { label: "Liquidity", val: Math.min(1.0, Math.max(0.1, ((item.turnover_ratio || 0.04) / 0.12))) },
-    { label: "Vol Quality", val: Math.min(1.0, Math.max(0.1, 1.0 - ((item.parkinson_vol || 0.03) / 0.08))) },
-    { label: "Dominance", val: Math.min(1.0, Math.max(0.1, (Math.log10(Math.max(item.market_cap_usd || 1e9, 1e7)) - 7) / 5)) }
+    axis("24h Return", item.percent_change_24h, v => (v + 10) / 20),
+    axis("7d Return", item.percent_change_7d, v => (v + 15) / 30),
+    axis("Turnover", item.turnover_ratio, v => v / 0.12),
+    axis("Calm (1-σ)", item.parkinson_vol, v => 1.0 - v / 0.08),
+    axis("Size", item.market_cap_usd, v => (Math.log10(Math.max(v, 1e7)) - 7) / 5),
   ];
 
   const outerPoints = calcRadarAxisPoints(cx, cy, r, 5);
   let ringsHtml = "";
   [0.33, 0.66, 1.0].forEach(frac => {
     const ringPts = calcRadarAxisPoints(cx, cy, r * frac, 5);
-    const ptsStr = ringPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    ringsHtml += `<polygon points="${ptsStr}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
+    ringsHtml += `<polygon points="${ringPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
   });
 
   let axisLinesHtml = "";
@@ -1361,23 +1331,21 @@ function renderFactorRadar(item) {
     axisLinesHtml += `<line x1="${cx}" y1="${cy}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>`;
     const lx = cx + (r + 14) * Math.cos(p.angle);
     const ly = cy + (r + 14) * Math.sin(p.angle);
-    labelsHtml += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="#8b95a5" font-size="8.5" font-family="var(--font-mono)" text-anchor="middle" dominant-baseline="middle">${axes[idx].label}</text>`;
+    labelsHtml += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="#8b95a5" font-size="8.5" font-family="var(--font-mono)" text-anchor="middle" dominant-baseline="middle">${escapeHtml(axes[idx].label)}</text>`;
   });
 
   const polyPts = axes.map((a, idx) => {
     const ar = r * a.val;
-    const ax = cx + ar * Math.cos(outerPoints[idx].angle);
-    const ay = cy + ar * Math.sin(outerPoints[idx].angle);
-    return `${ax.toFixed(1)},${ay.toFixed(1)}`;
+    return `${(cx + ar * Math.cos(outerPoints[idx].angle)).toFixed(1)},${(cy + ar * Math.sin(outerPoints[idx].angle)).toFixed(1)}`;
   }).join(" ");
 
   container.innerHTML = `
     <div class="radar-header">
-      <span class="radar-title">5-Axis Factor Diagnostic</span>
-      <span class="font-mono" style="font-size: 10px; color: var(--quant-blue);">Cross-Sectional</span>
+      <span class="radar-title">Factor Profile</span>
+      <span class="font-mono" style="font-size: 10px; color: var(--quant-blue);" title="24h: -10%..+10%, 7d: -15%..+15%, turnover: 0..12%, σ: 8%..0, size: $10M..$1T">scaled 0–1</span>
     </div>
     <div class="radar-stage">
-      <svg class="radar-svg" viewBox="0 0 260 180">
+      <svg class="radar-svg" viewBox="0 0 260 180" role="img" aria-label="Factor profile">
         ${ringsHtml}
         ${axisLinesHtml}
         <polygon points="${polyPts}" fill="rgba(59, 130, 246, 0.25)" stroke="#3b82f6" stroke-width="1.8"/>
@@ -1386,132 +1354,164 @@ function renderFactorRadar(item) {
     </div>`;
 }
 
-// Institutional Risk Grid
-function renderRiskGrid(item) {
-  assertInvariant(item !== null && typeof item === "object", "item must be valid object");
+// Realised risk from the coin's own daily history (risk action).
+function renderRiskGrid(riskResult) {
   const container = document.getElementById("quant-risk-grid");
   if (!container) return;
-  assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
-
-  const price = item.price_usd || 1;
-  const vol = item.parkinson_vol || item.parkinson_volatility || 0.035;
-  const ret24 = (item.percent_change_24h || 0) / 100.0;
-  const var95 = 1.645 * vol * price;
-  const rfDaily = 0.045 / 365.0;
-  const sharpe = ((ret24 - rfDaily) / Math.max(vol, 0.001)) * Math.sqrt(365);
-  const parkinsonSpread = (vol - 0.025) * 100;
-  const betaBtc = item.symbol === "BTC" ? 1.00 : (0.85 + (vol / 0.05) * 0.35);
-
-  container.innerHTML = `
+  const header = (sub) => `
     <div class="risk-matrix-header">
-      <span class="risk-matrix-title">Institutional Risk Parameters</span>
-      <span class="font-mono" style="font-size: 10px; color: var(--muted-foreground);">1D Horizon / 95% CI</span>
-    </div>
+      <span class="risk-matrix-title">Realised Risk</span>
+      <span class="font-mono" style="font-size: 10px; color: var(--muted-foreground);">${escapeHtml(sub)}</span>
+    </div>`;
+  if (!riskResult || riskResult.status !== "fulfilled") {
+    const reason = riskResult ? errorText(riskResult.reason) : "Not loaded";
+    container.innerHTML = header("") + stateHtml("empty", `Risk unavailable: ${reason}`, false);
+    return;
+  }
+  const d = riskResult.value;
+  const pct = v => isNum(v) ? (v * 100).toFixed(2) + "%" : "—";
+  container.innerHTML = `
+    ${header(`${d.lookback_days} daily returns · Hyperliquid`)}
     <div class="quant-risk-grid font-mono">
       <div class="risk-metric-card">
-        <span class="risk-metric-title">Parametric VaR 95%</span>
-        <span class="risk-metric-val down">-${formatCurrency(var95)}</span>
-        <span class="risk-metric-sub">1.645 &sigma; tail expectation</span>
+        <span class="risk-metric-title">1-Day VaR 95%</span>
+        <span class="risk-metric-val down">-${formatCurrency(d.var_95_per_10k_usd)}</span>
+        <span class="risk-metric-sub">per $10k · 1.645 × daily σ (${pct(d.daily_vol)})</span>
       </div>
       <div class="risk-metric-card">
-        <span class="risk-metric-title">Annualized Sharpe</span>
-        <span class="risk-metric-val ${sharpe >= 0 ? 'up' : 'down'}">${sharpe.toFixed(2)}</span>
-        <span class="risk-metric-sub">r_f = 4.5% risk-free bench</span>
+        <span class="risk-metric-title">Annualised Vol</span>
+        <span class="risk-metric-val">${pct(d.annualized_vol)}</span>
+        <span class="risk-metric-sub">daily σ × √365</span>
       </div>
       <div class="risk-metric-card">
-        <span class="risk-metric-title">Parkinson Spread</span>
-        <span class="risk-metric-val ${parkinsonSpread > 0 ? 'up' : 'down'}">${parkinsonSpread >= 0 ? '+' : ''}${parkinsonSpread.toFixed(2)}%</span>
-        <span class="risk-metric-sub">&sigma;_Parkinson vs. &sigma;_CC</span>
+        <span class="risk-metric-title">Max Drawdown</span>
+        <span class="risk-metric-val down">${isNum(d.max_drawdown) ? "-" + pct(d.max_drawdown) : "—"}</span>
+        <span class="risk-metric-sub">period return ${isNum(d.period_return) ? fmtPct(d.period_return * 100) : "—"}</span>
       </div>
       <div class="risk-metric-card">
-        <span class="risk-metric-title">Bitcoin Beta (&beta;)</span>
-        <span class="risk-metric-val" style="color: var(--quant-blue);">${betaBtc.toFixed(2)}</span>
-        <span class="risk-metric-sub">Cov(R_i, R_BTC) / Var(R_BTC)</span>
+        <span class="risk-metric-title">Beta to BTC (β)</span>
+        <span class="risk-metric-val" style="color: var(--quant-blue);">${fmtNum(d.beta_btc)}</span>
+        <span class="risk-metric-sub">correlation ${fmtNum(d.correlation_btc)}</span>
       </div>
     </div>`;
 }
 
-// Interactive Vector Chart Engine
-function generateDeterministicSeries(spotPrice, timeframe, dailyVol = 0.03) {
-  assertInvariant(spotPrice > 0, "spotPrice must be positive");
-  assertInvariant(typeof timeframe === "string", "timeframe must be string");
-  const pointsCount = timeframe === "24H" ? 24 : timeframe === "7D" ? 28 : timeframe === "30D" ? 30 : 45;
-  const series = [];
-  let p = spotPrice * (timeframe === "24H" ? 0.98 : timeframe === "7D" ? 0.92 : 0.82);
-  const now = Date.now();
-  const stepMs = (timeframe === "24H" ? 3600 : timeframe === "7D" ? 6 * 3600 : 24 * 3600) * 1000;
-  const startTime = now - (pointsCount * stepMs);
-
-  for (let i = 0; i < pointsCount && i < 100; i++) {
-    const pseudoNoise = Math.sin((i + 1) * 1.7) * dailyVol * 0.6 + Math.cos((i + 2) * 0.9) * dailyVol * 0.4;
-    p = p * (1 + pseudoNoise);
-    const t = startTime + (i * stepMs);
-    const v = (spotPrice * 1000) * (0.6 + Math.abs(Math.sin(i * 0.8)) * 0.8);
-    series.push({ time: t, price: p, volume: v });
+// Daily candles for one coin, cached for a few minutes.
+async function loadHistory(symbol) {
+  const hit = historyCache.get(symbol);
+  if (hit && Date.now() - hit.at < HISTORY_CACHE_MS) return hit.value;
+  const d = await callScreener("history", { symbols: symbol, days: 365 });
+  const series = d.series && d.series[symbol];
+  if (!Array.isArray(series) || series.length < 2) {
+    throw new ScreenerError(`${symbol} has no Hyperliquid perpetual, so there is no daily history to chart`, true);
   }
-  if (series.length > 0) series[series.length - 1].price = spotPrice;
-  return series;
+  const value = { series, meta: d };
+  historyCache.set(symbol, { at: Date.now(), value });
+  return value;
 }
 
-function buildSvgChartPaths(series, width, height) {
+function buildSvgChartPaths(series, width, height, extraVals) {
   assertInvariant(series.length > 1, "series must have at least 2 points");
-  assertInvariant(width > 0 && height > 0, "dimensions must be positive");
   const chartH = height - 36;
-  const minP = Math.min(...series.map(s => s.price));
-  const maxP = Math.max(...series.map(s => s.price));
-  const pSpan = Math.max(maxP - minP, 0.001);
-  const maxV = Math.max(...series.map(s => s.volume));
+  const vals = series.map(s => s.plot);
+  const all = extraVals ? vals.concat(extraVals) : vals;
+  const minP = Math.min(...all);
+  const maxP = Math.max(...all);
+  const span = Math.max(maxP - minP, 1e-12);
+  const yOf = v => chartH - ((v - minP) / span) * (chartH - 24) - 12;
+  const xOf = i => (i / (series.length - 1)) * width;
 
-  const pts = series.map((s, i) => {
-    const x = (i / (series.length - 1)) * width;
-    const y = chartH - ((s.price - minP) / pSpan) * (chartH - 24) - 12;
-    return { x, y, ...s };
-  });
-
-  const lineD = pts.reduce((acc, pt, i) => acc + (i === 0 ? `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}` : ` L ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`), "");
+  const pts = series.map((s, i) => ({ x: xOf(i), y: yOf(s.plot), ...s }));
+  const lineD = pts.reduce((acc, pt, i) => acc + `${i === 0 ? "M" : " L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`, "");
   const areaD = `${lineD} L ${width} ${chartH} L 0 ${chartH} Z`;
 
-  const barW = Math.max(2, (width / series.length) - 2);
+  const vols = series.map(s => s.volume).filter(isNum);
+  const maxV = vols.length ? Math.max(...vols) : 0;
+  const barW = Math.max(1, (width / series.length) - 1);
   let volBarsHtml = "";
-  pts.forEach(pt => {
-    const bh = ((pt.volume / Math.max(maxV, 1)) * 26);
-    const by = height - bh;
-    volBarsHtml += `<rect x="${(pt.x - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="rgba(59, 130, 246, 0.25)"/>`;
-  });
-
-  return { lineD, areaD, volBarsHtml, pts, minP, maxP };
+  if (maxV > 0) {
+    pts.forEach(pt => {
+      if (!isNum(pt.volume)) return;
+      const bh = (pt.volume / maxV) * 26;
+      volBarsHtml += `<rect x="${(pt.x - barW / 2).toFixed(1)}" y="${(height - bh).toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="rgba(59, 130, 246, 0.25)"/>`;
+    });
+  }
+  return { lineD, areaD, volBarsHtml, pts, minP, maxP, yOf, xOf };
 }
 
-let activeTimeframe = "7D";
-function renderInteractiveChart(symbol, tf) {
+const TIMEFRAME_DAYS = { "7D": 7, "30D": 30, "90D": 90, "1Y": 365 };
+let activeTimeframe = "90D";
+
+async function renderInteractiveChart(symbol, tf) {
   assertInvariant(typeof symbol === "string", "symbol must be string");
-  if (tf) activeTimeframe = tf;
+  if (tf && TIMEFRAME_DAYS[tf]) activeTimeframe = tf;
   const container = document.getElementById("inspector-chart-container");
   if (!container) return;
-  assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
 
-  const quote = STANDALONE_FIXTURES.quotes[symbol] || STANDALONE_FIXTURES.quotes["BTC"];
-  const spotPrice = quote.price_usd || 100;
-  const series = generateDeterministicSeries(spotPrice, activeTimeframe, quote.parkinson_vol || 0.03);
-  const width = 560, height = 180;
-  const { lineD, areaD, volBarsHtml, pts, minP, maxP } = buildSvgChartPaths(series, width, height);
-
-  const benchSelect = document.getElementById("benchmark-overlay-select");
-  const benchSymbol = benchSelect?.value || "NONE";
-  const overlaySvg = renderComparativeOverlay(benchSymbol, series, width, height);
-
-  container.innerHTML = `
+  const headerHtml = (subtitle) => `
     <div class="chart-header">
       <div class="chart-title-group">
-        <span class="chart-title">${symbol} Price & Volume Velocity</span>
-        <span class="chart-subtitle font-mono">${formatCurrency(minP)} – ${formatCurrency(maxP)}</span>
+        <span class="chart-title">${escapeHtml(symbol)} Daily Close &amp; Volume</span>
+        <span class="chart-subtitle font-mono">${subtitle}</span>
       </div>
       <div class="chart-timeframe-bar">
-        ${["24H", "7D", "30D", "90D"].map(t => `<button class="timeframe-btn ${t === activeTimeframe ? 'active' : ''}" data-tf="${t}">${t}</button>`).join("")}
+        ${Object.keys(TIMEFRAME_DAYS).map(t => `<button class="timeframe-btn ${t === activeTimeframe ? 'active' : ''}" data-tf="${t}">${t}</button>`).join("")}
       </div>
-    </div>
+    </div>`;
+  const bindTf = () => container.querySelectorAll(".timeframe-btn").forEach(btn => {
+    btn.addEventListener("click", () => renderInteractiveChart(symbol, btn.getAttribute("data-tf")));
+  });
+
+  container.innerHTML = headerHtml("Loading…") + stateHtml("loading", "Loading daily candles…", false);
+  bindTf();
+
+  let primary;
+  try {
+    primary = await loadHistory(symbol);
+  } catch (err) {
+    container.innerHTML = headerHtml("") + stateHtml("empty", `Chart unavailable: ${errorText(err)}`, false);
+    bindTf();
+    return;
+  }
+  const days = TIMEFRAME_DAYS[activeTimeframe];
+  let series = primary.series.slice(-days).map(p => ({ time: p.t, price: p.close, volume: p.volume_usd, plot: p.close }));
+
+  const benchSymbol = document.getElementById("benchmark-overlay-select")?.value || "NONE";
+  let benchVals = null;
+  let benchNote = "";
+  if (benchSymbol !== "NONE" && benchSymbol !== symbol) {
+    try {
+      const bench = await loadHistory(benchSymbol);
+      const byT = new Map(bench.series.map(p => [p.t, p.close]));
+      series = series.filter(p => byT.has(p.time));
+      if (series.length >= 2) {
+        const p0 = series[0].price, b0 = byT.get(series[0].time);
+        series = series.map(p => ({ ...p, plot: (p.price / p0) * 100, bench: (byT.get(p.time) / b0) * 100 }));
+        benchVals = series.map(p => p.bench);
+        benchNote = ` · rebased to 100 vs ${escapeHtml(benchSymbol)} (dashed)`;
+      }
+    } catch (err) {
+      benchNote = ` · ${escapeHtml(benchSymbol)} overlay unavailable`;
+    }
+  }
+  if (series.length < 2) {
+    container.innerHTML = headerHtml("") + stateHtml("empty", "Not enough history for this range.", false);
+    bindTf();
+    return;
+  }
+
+  const width = 560, height = 180;
+  const { lineD, areaD, volBarsHtml, pts, yOf, xOf } = buildSvgChartPaths(series, width, height, benchVals);
+  const lows = series.map(s => s.price);
+  const range = `${formatCurrency(Math.min(...lows))} – ${formatCurrency(Math.max(...lows))}`;
+  const overlay = benchVals
+    ? `<path d="${benchVals.map((v, i) => `${i === 0 ? "M" : " L"} ${xOf(i).toFixed(1)} ${yOf(v).toFixed(1)}`).join("")}" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,4" opacity="0.85"/>`
+    : "";
+
+  container.innerHTML = `
+    ${headerHtml(`${range} · ${fmtDateUtc(series[0].time)} to ${fmtDateUtc(series[series.length - 1].time)}${benchNote}`)}
     <div class="chart-stage" id="chart-stage-box">
-      <svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
+      <svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(symbol)} daily closes">
         <defs>
           <linearGradient id="chart-grad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.35"/>
@@ -1521,29 +1521,24 @@ function renderInteractiveChart(symbol, tf) {
         ${volBarsHtml}
         <path d="${areaD}" fill="url(#chart-grad)"/>
         <path d="${lineD}" fill="none" stroke="#3b82f6" stroke-width="2"/>
-        ${overlaySvg}
+        ${overlay}
         <line id="chart-crosshair-x" x1="0" y1="0" x2="0" y2="${height}" stroke="rgba(255,255,255,0.25)" stroke-dasharray="3,3" style="display:none;"/>
         <circle id="chart-crosshair-dot" r="4" fill="#3b82f6" stroke="#ffffff" stroke-width="1.5" style="display:none;"/>
       </svg>
       <div id="chart-tooltip" class="chart-hud-tooltip" style="display:none;"></div>
     </div>`;
 
-  bindChartInteractions(symbol, width, height, pts);
+  bindTf();
+  bindChartInteractions(width, pts);
 }
 
-function bindChartInteractions(symbol, width, height, pts) {
+function bindChartInteractions(width, pts) {
   assertInvariant(Array.isArray(pts), "pts must be array");
-  assertInvariant(width > 0, "width must be positive");
-  const container = document.getElementById("inspector-chart-container");
   const stage = document.getElementById("chart-stage-box");
   const lineX = document.getElementById("chart-crosshair-x");
   const dot = document.getElementById("chart-crosshair-dot");
   const tooltip = document.getElementById("chart-tooltip");
-  if (!stage || !container) return;
-
-  container.querySelectorAll(".timeframe-btn").forEach(btn => {
-    btn.addEventListener("click", () => renderInteractiveChart(symbol, btn.getAttribute("data-tf")));
-  });
+  if (!stage) return;
 
   stage.addEventListener("mousemove", (e) => {
     const rect = stage.getBoundingClientRect();
@@ -1551,18 +1546,16 @@ function bindChartInteractions(symbol, width, height, pts) {
     const idx = Math.min(pts.length - 1, Math.max(0, Math.round((mouseX / width) * (pts.length - 1))));
     const pt = pts[idx];
     if (!pt) return;
-
     if (lineX) { lineX.setAttribute("x1", pt.x); lineX.setAttribute("x2", pt.x); lineX.style.display = "block"; }
     if (dot) { dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y); dot.style.display = "block"; }
     if (tooltip) {
       tooltip.style.display = "flex";
       tooltip.style.left = `${(pt.x / width) * 100}%`;
       tooltip.style.top = `${Math.max(20, pt.y)}px`;
-      const dateStr = new Date(pt.time).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
       tooltip.innerHTML = `
-        <span style="color:#8b95a5;">${dateStr}</span>
+        <span style="color:#8b95a5;">${fmtDateUtc(pt.time)} close</span>
         <span class="tooltip-price">${formatCurrency(pt.price)}</span>
-        <span style="color:#8b95a5;">Vol: ${formatCurrency(pt.volume)}</span>`;
+        ${isNum(pt.volume) ? `<span style="color:#8b95a5;">Perp vol: ${formatCurrency(pt.volume)}</span>` : ""}`;
     }
   });
 
@@ -1585,7 +1578,7 @@ function normalizeCommandTicker(str) {
   return s;
 }
 
-// Asset Inspector Standalone (Tab 4)
+
 async function renderAssetInspector() {
   const input = document.getElementById("inspector-search-input");
   const rawSymbol = (input?.value || (selectedAsset && selectedAsset.symbol) || "BTC").trim().toUpperCase();
@@ -1593,51 +1586,68 @@ async function renderAssetInspector() {
   if (input && input.value !== symbol) input.value = symbol;
   const banner = document.getElementById("inspector-hero-banner");
   if (!banner) return;
-  assertInvariant(typeof symbol === "string", "symbol must be string");
-  assertInvariant(banner instanceof HTMLElement, "banner must be HTMLElement");
 
+  lastInspected = symbol;
   persistWorkspaceState("cmc_alpha_inspected_asset", symbol);
+  banner.innerHTML = stateHtml("loading", `Loading ${symbol}…`, false);
+  ["inspector-chart-container", "slippage-depth-matrix", "l2-microstructure-container", "factor-radar-container", "quant-risk-grid"]
+    .forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ""; });
 
-  const res = await callScreener("quote", { symbol });
-  const rawList = normalizeArray(res);
-  const item = (res && res.symbol) ? res : (rawList[0] || STANDALONE_FIXTURES.quotes[symbol] || STANDALONE_FIXTURES.quotes["BTC"]);
-  if (!item) return;
+  const [quoteR, depthR, riskR] = await Promise.allSettled([
+    callScreener("quote", { symbol }),
+    callScreener("l2_depth", { symbol }),
+    callScreener("risk", { symbol }),
+  ]);
+  if (lastInspected !== symbol) return; // the user moved on to another coin
 
-  const sym = item.symbol ?? symbol;
-  const name = item.name ?? resolveAssetName(sym);
-  const price = item.price_usd ?? 0;
-  const chg = item.percent_change_24h ?? 0;
-  const isUp = chg >= 0;
-  const regime = (item.regime ?? "TRENDING").replace("_", " ");
-  const regimeCls = String(regime).toLowerCase().includes("compression") ? "compression" : String(regime).toLowerCase().includes("trending") ? "trending" : "expansion";
+  if (quoteR.status !== "fulfilled") {
+    showPanelState(banner, "error", `Couldn't load ${symbol}: ${errorText(quoteR.reason)}`, renderAssetInspector);
+    setSourceNote("inspector-source", null);
+    return;
+  }
+  const item = quoteR.value;
+  const sym = item.symbol || symbol;
+  const chg = item.percent_change_24h;
+  const isUp = (chg ?? 0) >= 0;
+  const regime = item.regime && item.regime !== "UNKNOWN" ? String(item.regime).replace("_", " ") : "—";
+  const perp = item.perp;
+  const perpHtml = perp
+    ? `<span class="hero-perp font-mono">Funding ${fmtPct(perp.annualized_apy, 2)} /yr · OI ${formatCurrency(perp.open_interest_usd)}</span>`
+    : `<span class="hero-perp font-mono text-muted">No Hyperliquid perp</span>`;
 
   banner.innerHTML = `
     <div class="hero-identity">
-      <div class="asset-icon-box" style="width: 36px; height: 36px; font-size: 13px;">${sym.slice(0, 3)}</div>
+      <div class="asset-icon-box" style="width: 36px; height: 36px; font-size: 13px;">${escapeHtml(sym.slice(0, 3))}</div>
       <div>
-        <div style="display:flex; align-items:baseline; gap:8px;">
-          <span class="hero-symbol">${sym}</span>
-          <span class="hero-name">${name}</span>
-          <span class="regime-pill ${regimeCls} font-mono">${regime}</span>
+        <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
+          <span class="hero-symbol">${escapeHtml(sym)}</span>
+          <span class="hero-name">${escapeHtml(item.name || "")}</span>
+          <span class="regime-pill ${regimeClassOf(regime)} font-mono" title="${escapeHtml(item.vol_method || "")}">${escapeHtml(regime)} · σ ${isNum(item.parkinson_vol) ? (item.parkinson_vol * 100).toFixed(2) + "%" : "—"}</span>
         </div>
+        ${perpHtml}
       </div>
     </div>
     <div class="hero-metrics">
       <div class="hero-price-block">
-        <span class="hero-price">${formatCurrency(price)}</span>
-        <span class="hero-change ${isUp ? 'up' : 'down'}">${isUp ? '▲ +' : '▼ '}${chg.toFixed(2)}%</span>
+        <span class="hero-price">${formatCurrency(item.price_usd)}</span>
+        <span class="hero-change ${isUp ? 'up' : 'down'}">${isNum(chg) ? `${isUp ? '▲ +' : '▼ '}${Math.abs(chg).toFixed(2)}%` : "—"}</span>
       </div>
     </div>`;
 
+  const notes = [describeSources(item)];
+  if (depthR.status === "fulfilled") notes.push(`book ${describeSources(depthR.value)}`);
+  const srcEl = document.getElementById("inspector-source");
+  if (srcEl) srcEl.textContent = `Source: ${notes.filter(Boolean).join(" · ")}`;
+
   renderInteractiveChart(sym);
-  renderSlippageMatrix(item);
-  const l2Container = document.getElementById("l2-microstructure-container");
-  if (l2Container) renderL2Microstructure(l2Container, sym);
+  renderSlippageMatrix(depthR);
+  renderL2Microstructure(document.getElementById("l2-microstructure-container"), depthR);
   renderFactorRadar(item);
-  renderRiskGrid(item);
+  renderRiskGrid(riskR);
+  inspectorDepth = depthR;
 }
 
-// Bloomberg Terminal Keyboard Shortcuts Engine
+// Keyboard shortcuts
 function initKeyboardEngine() {
   assertInvariant(typeof window !== "undefined", "window must be defined");
   const shortcutsModal = document.getElementById("shortcuts-modal");
@@ -1715,11 +1725,11 @@ function navigateTableRows(direction) {
 
 // Workspace Persistence Engine
 function initWorkspacePersistence() {
-  assertInvariant(typeof localStorage !== "undefined", "localStorage must be available");
   try {
     const savedWeights = localStorage.getItem("cmc_alpha_weights");
-    if (savedWeights) {
-      quantWeights = JSON.parse(savedWeights);
+    const parsed = savedWeights ? JSON.parse(savedWeights) : null;
+    if (parsed && isNum(parsed.w24) && isNum(parsed.w7d) && isNum(parsed.wVol) && Math.abs(parsed.w24 + parsed.w7d + parsed.wVol - 1) < 0.02) {
+      quantWeights = { w24: parsed.w24, w7d: parsed.w7d, wVol: parsed.wVol };
       const badgeLabel = document.getElementById("weights-badge-label");
       if (badgeLabel) {
         badgeLabel.textContent = `24H ${parseInt(quantWeights.w24 * 100)}% · 7D ${parseInt(quantWeights.w7d * 100)}% · VOL ${parseInt(quantWeights.wVol * 100)}%`;
@@ -1751,182 +1761,65 @@ function persistWorkspaceState(key, value) {
   }
 }
 
-// --- Comparative Vector Charting Engine ---
-function rebaseSeriesTo100(series) {
-  assertInvariant(Array.isArray(series), "series must be array");
-  assertInvariant(series.length > 0, "series must not be empty");
-  const first = series[0];
-  const base = typeof first === "number" ? first : (first?.price || 1.0);
-  const safeBase = base > 0 ? base : 1.0;
-  const rebased = [];
-  for (let i = 0; i < series.length; i++) {
-    const val = typeof series[i] === "number" ? series[i] : (series[i]?.price || 0.0);
-    rebased.push(Number(((val / safeBase) * 100.0).toFixed(2)));
-  }
-  return rebased;
-}
 
-function renderComparativeOverlay(benchmarkSymbol, primarySeries, width, height) {
-  assertInvariant(typeof benchmarkSymbol === "string", "benchmarkSymbol must be string");
-  assertInvariant(Array.isArray(primarySeries), "primarySeries must be array");
-  if (benchmarkSymbol === "NONE") return "";
-
-  const bQuote = STANDALONE_FIXTURES.quotes[benchmarkSymbol] || STANDALONE_FIXTURES.quotes["BTC"];
-  const bSpot = bQuote?.price_usd || 100;
-  const bSeries = generateDeterministicSeries(bSpot, activeTimeframe, bQuote?.parkinson_vol || 0.03);
-
-  const rebasedPrimary = rebaseSeriesTo100(primarySeries);
-  const rebasedBench = rebaseSeriesTo100(bSeries);
-
-  const n = Math.min(rebasedPrimary.length, rebasedBench.length);
-  if (n < 2) return "";
-
-  const allVals = rebasedPrimary.concat(rebasedBench);
-  const minVal = Math.min(...allVals);
-  const maxVal = Math.max(...allVals);
-  const range = maxVal - minVal || 1.0;
-
-  let d = "";
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * width;
-    const y = height - ((rebasedBench[i] - minVal) / range) * (height - 24) - 12;
-    d += (i === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`);
-  }
-
-  return `<path d="${d}" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,4" opacity="0.85"/>`;
-}
-
-// --- Cross-Sectional Correlation & Beta Engine ---
-function computePearsonCorrelation(seriesA, seriesB) {
-  assertInvariant(Array.isArray(seriesA) && Array.isArray(seriesB), "input series must be arrays");
-  const n = Math.min(seriesA.length, seriesB.length);
-  assertInvariant(n >= 2, "series must contain at least 2 observations");
-
-  let sumA = 0;
-  let sumB = 0;
-  for (let i = 0; i < n; i++) {
-    sumA += seriesA[i];
-    sumB += seriesB[i];
-  }
-  const meanA = sumA / n;
-  const meanB = sumB / n;
-
-  let num = 0;
-  let denA = 0;
-  let denB = 0;
-  for (let i = 0; i < n; i++) {
-    const diffA = seriesA[i] - meanA;
-    const diffB = seriesB[i] - meanB;
-    num += diffA * diffB;
-    denA += diffA * diffA;
-    denB += diffB * diffB;
-  }
-  const denom = Math.sqrt(denA * denB);
-  if (denom < 1e-9) return 0.0;
-  const r = num / denom;
-  return Math.max(-1.0, Math.min(1.0, r));
-}
-
-function computeAssetBeta(assetReturns, btcReturns) {
-  assertInvariant(Array.isArray(assetReturns) && Array.isArray(btcReturns), "returns must be arrays");
-  const n = Math.min(assetReturns.length, btcReturns.length);
-  assertInvariant(n >= 2, "must have at least 2 return points");
-
-  let sumBtc = 0;
-  for (let i = 0; i < n; i++) sumBtc += btcReturns[i];
-  const meanBtc = sumBtc / n;
-
-  let sumAsset = 0;
-  for (let i = 0; i < n; i++) sumAsset += assetReturns[i];
-  const meanAsset = sumAsset / n;
-
-  let cov = 0;
-  let varBtc = 0;
-  for (let i = 0; i < n; i++) {
-    const diffBtc = btcReturns[i] - meanBtc;
-    cov += (assetReturns[i] - meanAsset) * diffBtc;
-    varBtc += diffBtc * diffBtc;
-  }
-  if (varBtc < 1e-9) return 1.0;
-  return Math.max(-10.0, Math.min(10.0, cov / varBtc));
-}
-
-function buildCorrelationMatrix(assets) {
-  assertInvariant(Array.isArray(assets), "assets must be array");
-  const topList = assets.slice(0, 10);
-  assertInvariant(topList.length > 0, "must have at least one asset for correlation");
-
-  const matrix = [];
-  for (let i = 0; i < topList.length; i++) {
-    const row = [];
-    const volA = topList[i].parkinson_vol || 0.03;
-    const seriesA = generateDeterministicSeries(topList[i].price_usd, "30D", volA).map(s => s.price);
-    for (let j = 0; j < topList.length; j++) {
-      if (i === j) {
-        row.push(1.0);
-      } else {
-        const volB = topList[j].parkinson_vol || 0.03;
-        const seriesB = generateDeterministicSeries(topList[j].price_usd, "30D", volB).map(s => s.price);
-        row.push(computePearsonCorrelation(seriesA, seriesB));
-      }
-    }
-    matrix.push({ asset: topList[i], row });
-  }
-  return matrix;
-}
-
-function renderCorrelationHeatmap() {
+// ---------------------------------------------------------------------------
+// Tab 5: correlation & beta
+// ---------------------------------------------------------------------------
+async function renderCorrelationHeatmap() {
   const container = document.getElementById("correlation-matrix-container");
   if (!container) return;
-  assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
-
-  const assets = (currentAssets && currentAssets.length > 0) ? currentAssets : STANDALONE_FIXTURES.momentum;
-  const matrix = buildCorrelationMatrix(assets);
-  assertInvariant(Array.isArray(matrix), "matrix must be array");
+  showPanelState(container, "loading", "Computing correlations from daily returns…");
+  let d;
+  try {
+    d = await callScreener("correlation", { days: 60 });
+  } catch (err) {
+    showPanelState(container, "error", `Couldn't compute correlations: ${errorText(err)}`, renderCorrelationHeatmap);
+    setSourceNote("correlation-source", null);
+    return;
+  }
+  const syms = d.symbols || [];
+  if (syms.length === 0) {
+    showPanelState(container, "empty", "No coins with daily history were available.");
+    return;
+  }
+  const betas = {};
+  (d.assets || []).forEach(a => { betas[a.symbol] = a.beta_btc; });
 
   let html = `<table class="correlation-table"><thead><tr><th class="sticky-col">Asset</th>`;
-  matrix.forEach(m => {
-    html += `<th>${m.asset.symbol}</th>`;
-  });
-  html += `<th>BTC Beta</th></tr></thead><tbody>`;
-
-  const btcAsset = assets.find(a => a.symbol === "BTC") || assets[0];
-  const btcPrices = generateDeterministicSeries(btcAsset.price_usd, "30D", btcAsset.parkinson_vol || 0.03).map(s => s.price);
-
-  matrix.forEach((m, rowIdx) => {
-    const assetPrices = generateDeterministicSeries(m.asset.price_usd, "30D", m.asset.parkinson_vol || 0.03).map(s => s.price);
-    const beta = computeAssetBeta(assetPrices, btcPrices);
-    html += `<tr><td class="sticky-col">${m.asset.symbol} <span style="font-size:9px;color:#8b95a5">#${m.asset.rank}</span></td>`;
-    m.row.forEach((val, colIdx) => {
+  syms.forEach(s => { html += `<th>${escapeHtml(s)}</th>`; });
+  html += `<th>β to BTC</th></tr></thead><tbody>`;
+  syms.forEach((a, i) => {
+    html += `<tr><td class="sticky-col">${escapeHtml(a)}</td>`;
+    (d.matrix[i] || []).forEach((val, j) => {
       let cls = "corr-neutral";
-      if (rowIdx === colIdx) cls = "corr-diagonal";
-      else if (val >= 0.70) cls = "corr-high";
-      else if (val <= -0.30) cls = "corr-inverse";
-      const valStr = val.toFixed(2);
-      html += `<td class="correlation-cell ${cls}" data-asset-a="${m.asset.symbol}" data-asset-b="${matrix[colIdx].asset.symbol}" data-r="${valStr}" title="${m.asset.symbol} vs ${matrix[colIdx].asset.symbol}: r = ${valStr}">${valStr}</td>`;
+      if (i === j) cls = "corr-diagonal";
+      else if (isNum(val) && val >= 0.70) cls = "corr-high";
+      else if (isNum(val) && val <= -0.30) cls = "corr-inverse";
+      const valStr = isNum(val) ? val.toFixed(2) : "—";
+      html += `<td class="correlation-cell ${cls}" data-asset-a="${escapeHtml(a)}" title="${escapeHtml(a)} vs ${escapeHtml(syms[j])}: r = ${valStr}">${valStr}</td>`;
     });
-    html += `<td style="color:${beta >= 1.0 ? '#93c5fd' : '#cbd5e1'};font-weight:600">${beta.toFixed(2)}</td></tr>`;
+    const beta = betas[a];
+    html += `<td style="color:${isNum(beta) && beta >= 1.0 ? '#93c5fd' : '#cbd5e1'};font-weight:600">${fmtNum(beta)}</td></tr>`;
   });
-
   html += `</tbody></table>`;
   container.innerHTML = html;
 
+  const extra = [`${d.lookback_days}-day daily log returns`];
+  if ((d.missing || []).length) extra.push(`no perp: ${d.missing.join(", ")}`);
+  if ((d.skipped || []).length) extra.push(`history unavailable: ${d.skipped.join(", ")}`);
+  setSourceNote("correlation-source", d, extra.join(" · "));
+
   container.querySelectorAll(".correlation-cell").forEach(cell => {
     cell.addEventListener("click", () => {
-      const symA = cell.getAttribute("data-asset-a");
-      const target = ((currentAssets && currentAssets.length > 0) ? currentAssets : STANDALONE_FIXTURES.momentum).find(a => a.symbol === symA);
-      if (target) {
-        selectedAsset = target;
-        const inspInput = document.getElementById("inspector-search-input");
-        if (inspInput) inspInput.value = target.symbol;
-        switchTabByIndex(3);
-        renderAssetInspector();
-      }
+      const inspInput = document.getElementById("inspector-search-input");
+      if (inspInput) inspInput.value = cell.getAttribute("data-asset-a");
+      switchTabByIndex(3);
+      renderAssetInspector();
     });
   });
 }
 
-// --- Bloomberg Command Palette Engine ---
+// --- Command palette ---
 let commandPaletteIndex = 0;
 
 function handleBenchmarkCommand(input) {
@@ -1971,7 +1864,8 @@ function parseAndExecuteCommand(rawInput) {
   if (input === "RESET") {
     quantWeights = { ...DEFAULT_WEIGHTS };
     persistWorkspaceState("cmc_alpha_weights", quantWeights);
-    renderMomentumScreen();
+    updateWeightPills();
+    applyLocalFiltersAndSort();
     return true;
   }
   if (input === "KEYS" || input === "HOTKEYS" || input === "HELP" || input === "SHORTCUTS") {
@@ -1990,8 +1884,8 @@ function parseAndExecuteCommand(rawInput) {
   if (handleBenchmarkCommand(input)) return true;
 
   const ticker = normalizeCommandTicker(input);
-  const pool = (currentAssets && currentAssets.length > 0) ? currentAssets : STANDALONE_FIXTURES.momentum;
-  const found = pool.find(a => a.symbol.toUpperCase() === ticker || a.name.toUpperCase() === ticker);
+  const pool = currentAssets;
+  const found = pool.find(a => a.symbol.toUpperCase() === ticker || (a.name || "").toUpperCase() === ticker);
   if (found) {
     selectedAsset = found;
     const inspInput = document.getElementById("inspector-search-input");
@@ -2057,7 +1951,7 @@ function updateSelectedCommandItem(items) {
 }
 
 function getCommandPaletteCatalog() {
-  const pool = (currentAssets && currentAssets.length > 0) ? currentAssets : STANDALONE_FIXTURES.momentum;
+  const pool = currentAssets;
   assertInvariant(Array.isArray(pool), "pool must be array");
   const catalog = [
     { cmd: "1", desc: "Switch to Momentum Screener Tab", badge: "Tab" },
@@ -2065,16 +1959,16 @@ function getCommandPaletteCatalog() {
     { cmd: "3", desc: "Switch to Liquidity Risk Screener", badge: "Tab" },
     { cmd: "4", desc: "Switch to Quantitative Asset Diagnostic", badge: "Tab" },
     { cmd: "5", desc: "Switch to Cross-Sectional Correlation & Beta Matrix", badge: "Tab" },
-    { cmd: "6", desc: "Switch to Risk Parity & Perpetual Carry", badge: "Tab" },
+    { cmd: "6", desc: "Switch to Risk Parity & Perpetual Funding", badge: "Tab" },
     { cmd: "7", desc: "Switch to Statistical Arbitrage & Cointegration Pairs", badge: "Tab" },
     { cmd: "PAIRS", desc: "View Cointegration Pairs & Spread Deviation", badge: "Tab" },
     { cmd: "STATARB", desc: "View Statistical Arbitrage & Cointegration Pairs", badge: "Tab" },
     { cmd: "DIAG", desc: "Switch to Quantitative Asset Diagnostic", badge: "Tab" },
     { cmd: "OBI", desc: "View Microstructure Order Book Imbalance", badge: "Inspect" },
-    { cmd: "DISPATCH PAIRS", desc: "Dispatch Pair Strategy to Anna chat", badge: "Action" },
-    { cmd: "DISPATCH", desc: "Dispatch executive quantitative brief to Anna chat", badge: "Action" },
-    { cmd: "CONFIG", desc: "Open API Key & Terminal Settings Vault", badge: "Settings" },
-    { cmd: "KEYS", desc: "View Bloomberg Terminal Hotkeys Cheatsheet", badge: "Help" },
+    { cmd: "DISPATCH PAIRS", desc: "Ask Anna AI about the current pair (optional)", badge: "AI" },
+    { cmd: "DISPATCH", desc: "Ask Anna AI about risk parity & funding (optional)", badge: "AI" },
+    { cmd: "CONFIG", desc: "Open data sources & settings", badge: "Settings" },
+    { cmd: "KEYS", desc: "View keyboard shortcuts", badge: "Help" },
     { cmd: "DENSITY", desc: "Toggle between Compact and Comfortable row density", badge: "View" },
     { cmd: "RESET", desc: "Reset alpha score weights to default values", badge: "Action" },
     { cmd: "OVERLAY BTC", desc: "Set comparative performance benchmark to Bitcoin", badge: "Overlay" },
@@ -2114,12 +2008,12 @@ function renderCommandSuggestions(filterText) {
   }
 
   results.innerHTML = matched.slice(0, 14).map((m, idx) => `
-    <div class="cmd-result-item ${idx === 0 ? 'selected' : ''}" data-cmd="${m.cmd}">
+    <div class="cmd-result-item ${idx === 0 ? 'selected' : ''}" data-cmd="${escapeHtml(m.cmd)}">
       <div class="cmd-item-label">
-        <span style="font-weight:700;color:#93c5fd">${m.cmd}</span>
-        <span style="color:#8b95a5">${m.desc}</span>
+        <span style="font-weight:700;color:#93c5fd">${escapeHtml(m.cmd)}</span>
+        <span style="color:#8b95a5">${escapeHtml(m.desc)}</span>
       </div>
-      <span class="cmd-item-badge">${m.badge}</span>
+      <span class="cmd-item-badge">${escapeHtml(m.badge)}</span>
     </div>
   `).join("");
 
@@ -2131,181 +2025,150 @@ function renderCommandSuggestions(filterText) {
   });
 }
 
-// --- Settings & API Key Vault Engine ---
-function initSettingsVault() {
+
+// ---------------------------------------------------------------------------
+// Data sources & settings modal
+// ---------------------------------------------------------------------------
+function initSettingsModal() {
   const modal = document.getElementById("settings-modal");
   const openBtn = document.getElementById("btn-open-settings");
   const closeBtn = document.getElementById("btn-close-settings-modal");
-  const saveBtn = document.getElementById("btn-save-api-key");
-  const clearBtn = document.getElementById("btn-clear-api-key");
-  const toggleVisBtn = document.getElementById("btn-toggle-key-visibility");
-  const input = document.getElementById("input-cmc-api-key");
-  const statusNote = document.getElementById("api-key-status-note");
-  if (!modal || !input) return;
-  assertInvariant(modal instanceof HTMLElement && input instanceof HTMLElement, "elements must be HTMLElement");
+  const okBtn = document.getElementById("btn-close-settings-ok");
+  const clearBtn = document.getElementById("btn-clear-local-state");
+  if (!modal) return;
 
-  const storedKey = localStorage.getItem("cmc_alpha_pro_key") || "";
-  if (storedKey) {
-    input.value = storedKey;
-    if (statusNote) statusNote.textContent = "Operating Mode: Authenticated CMC Pro Tier (Local Vault)";
-  }
+  // v1.1 offered to store a CoinMarketCap key that was never used. Remove any copy left behind.
+  try { localStorage.removeItem("cmc_alpha_pro_key"); } catch (_e) { /* storage unavailable */ }
 
-  openBtn?.addEventListener("click", () => {
-    modal.classList.remove("hidden");
-    input.value = localStorage.getItem("cmc_alpha_pro_key") || "";
-  });
-
+  openBtn?.addEventListener("click", () => modal.classList.remove("hidden"));
   closeBtn?.addEventListener("click", () => modal.classList.add("hidden"));
-
-  toggleVisBtn?.addEventListener("click", () => {
-    input.type = input.type === "password" ? "text" : "password";
-    toggleVisBtn.textContent = input.type === "password" ? "Show" : "Hide";
-  });
-
-  saveBtn?.addEventListener("click", () => {
-    const rawVal = input.value.trim();
-    if (rawVal) {
-      localStorage.setItem("cmc_alpha_pro_key", rawVal);
-      if (statusNote) statusNote.textContent = "Operating Mode: Authenticated CMC Pro Tier (Local Vault)";
-    } else {
-      localStorage.removeItem("cmc_alpha_pro_key");
-      if (statusNote) statusNote.textContent = "Operating Mode: Local Executa Engine";
-    }
-    modal.classList.add("hidden");
-  });
-
+  okBtn?.addEventListener("click", () => modal.classList.add("hidden"));
   clearBtn?.addEventListener("click", () => {
-    input.value = "";
-    localStorage.removeItem("cmc_alpha_pro_key");
-    if (statusNote) statusNote.textContent = "Operating Mode: Local Executa Engine";
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith("cmc_alpha_")).forEach(k => localStorage.removeItem(k));
+    } catch (_e) { /* storage unavailable */ }
+    quantWeights = { ...DEFAULT_WEIGHTS };
+    updateWeightPills();
+    applyLocalFiltersAndSort();
+    showTerminalToast("Saved weights, tab and coin cleared.");
   });
-
-  assertInvariant(typeof storedKey === "string", "storedKey must be string");
 }
 
-// --- Tab 6: Portfolio Risk Parity & Perpetual Carry ---
+// ---------------------------------------------------------------------------
+// Tab 6: risk parity & perpetual funding
+// ---------------------------------------------------------------------------
 async function renderRiskAndCarryScreen() {
-  assertInvariant(typeof window !== "undefined", "window must be defined");
-  await renderFundingTable();
-  await renderRiskParityWeights();
-  assertInvariant(document.getElementById("tab-risk-parity") !== null, "tab-risk-parity must exist");
+  await Promise.all([renderFundingTable(), renderRiskParityWeights()]);
 }
+
+const FUNDING_FLAGS = {
+  CROWDED_LONGS: { cls: "long-flush", label: "Crowded longs" },
+  CROWDED_SHORTS: { cls: "short-squeeze", label: "Crowded shorts" },
+  NEUTRAL: { cls: "neutral", label: "Neutral" },
+};
 
 async function renderFundingTable() {
   const container = document.getElementById("funding-table-container");
   if (!container) return;
-  assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
-
-  const res = await callScreener("funding", {});
-  const rawAssets = normalizeArray(res);
-  const items = (rawAssets.length > 0 && rawAssets[0].funding_rate_8h !== undefined)
-    ? rawAssets
-    : STANDALONE_FIXTURES.funding;
-  assertInvariant(Array.isArray(items), "items must be an array");
-
-  let rowsHtml = "";
-  for (const it of items) {
-    const sym = it.symbol || "BTC";
-    const ratePct = Number(it.funding_rate_pct || (it.funding_rate_8h * 100) || 0).toFixed(3);
-    const apy = Number(it.annualized_apy || 0).toFixed(2);
-    const oi = formatCurrency(it.open_interest_usd || 0);
-    const sq = it.squeeze_risk || "NEUTRAL";
-    const sqClass = sq === "HIGH_SHORT_SQUEEZE" ? "short-squeeze" : (sq === "HIGH_LONG_FLUSH" ? "long-flush" : "neutral");
-    const isPositive = Number(ratePct) >= 0;
-
-    rowsHtml += `
-      <tr>
-        <td class="font-bold">${sym}</td>
-        <td class="font-mono ${isPositive ? 'up' : 'down'}">${isPositive ? '+' : ''}${ratePct}%</td>
-        <td class="font-mono font-bold ${isPositive ? 'up' : 'down'}">${isPositive ? '+' : ''}${apy}%</td>
-        <td class="font-mono text-muted">${oi}</td>
-        <td><span class="squeeze-badge ${sqClass}">${sq.replace(/_/g, ' ')}</span></td>
-      </tr>`;
+  showPanelState(container, "loading", "Loading perpetual funding…");
+  let d;
+  try {
+    d = await callScreener("funding");
+  } catch (err) {
+    lastFunding = null;
+    showPanelState(container, "error", `Couldn't load funding: ${errorText(err)}`, renderFundingTable);
+    setSourceNote("funding-source", null);
+    return;
   }
-
+  lastFunding = d;
+  const items = normalizeArray(d);
+  const rows = items.map(it => {
+    const flag = FUNDING_FLAGS[it.squeeze_risk] || FUNDING_FLAGS.NEUTRAL;
+    const up = (it.funding_rate_pct ?? 0) >= 0;
+    return `
+      <tr>
+        <td class="font-bold">${escapeHtml(it.symbol)}</td>
+        <td class="font-mono ${up ? 'up' : 'down'}">${fmtPct(it.funding_rate_pct, 4)}</td>
+        <td class="font-mono font-bold ${up ? 'up' : 'down'}">${fmtPct(it.annualized_apy, 2)}</td>
+        <td class="font-mono text-muted">${formatCurrency(it.open_interest_usd)}</td>
+        <td><span class="squeeze-badge ${flag.cls}">${flag.label}</span></td>
+      </tr>`;
+  }).join("");
   container.innerHTML = `
     <table class="funding-table font-mono">
       <thead>
-        <tr>
-          <th>Asset</th>
-          <th>8H Rate</th>
-          <th>Annualized APY</th>
-          <th>Open Interest</th>
-          <th>Squeeze Flag</th>
-        </tr>
+        <tr><th>Asset</th><th>Funding (8h)</th><th>Annualised</th><th>Open Interest</th><th>Positioning</th></tr>
       </thead>
-      <tbody>${rowsHtml}</tbody>
+      <tbody>${rows}</tbody>
     </table>`;
+  const t = d.thresholds || {};
+  setSourceNote("funding-source", d, `Hourly funding × 8 and × 8,760. Crowded longs ≥ ${t.crowded_longs_apy ?? 30}%/yr, crowded shorts ≤ ${t.crowded_shorts_apy ?? -10}%/yr`);
 }
 
 async function renderRiskParityWeights() {
   const container = document.getElementById("risk-parity-weights-container");
   const varBox = document.getElementById("portfolio-var-val");
   if (!container) return;
-  assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
-
-  const res = await callScreener("risk_parity", {});
-  let weights = (res && Array.isArray(res.weights)) ? res.weights : null;
-  let portVar = (res && typeof res.portfolio_var_95 === "number") ? res.portfolio_var_95 : null;
-
-  if (!weights || weights.length === 0) {
-    const assets = STANDALONE_FIXTURES.volatility.slice(0, 5);
-    const invVols = assets.map(a => 1.0 / Math.max(a.parkinson_vol || 0.02, 0.005));
-    const totalInv = invVols.reduce((s, v) => s + v, 0);
-    weights = assets.map((a, i) => {
-      const w = invVols[i] / totalInv;
-      return {
-        symbol: a.symbol,
-        weight: Number(w.toFixed(4)),
-        weight_pct: Number((w * 100).toFixed(1)),
-        volatility: a.parkinson_vol || 0.02
-      };
-    });
-    portVar = 3450.25;
+  showPanelState(container, "loading", "Computing weights from daily returns…");
+  if (varBox) varBox.textContent = "—";
+  let d;
+  try {
+    d = await callScreener("risk_parity");
+  } catch (err) {
+    lastRiskParity = null;
+    showPanelState(container, "error", `Couldn't compute risk parity: ${errorText(err)}`, renderRiskParityWeights);
+    setSourceNote("rp-source", null);
+    return;
   }
-  assertInvariant(Array.isArray(weights), "weights must be array");
-
-  let html = "";
-  for (const w of weights) {
-    const pct = w.weight_pct !== undefined ? w.weight_pct : (w.weight * 100).toFixed(1);
-    html += `
-      <div class="erc-weight-row font-mono">
-        <span class="erc-symbol">${w.symbol}</span>
-        <div class="erc-bar-track">
-          <div class="erc-bar-fill" style="width: ${pct}%;"></div>
-        </div>
-        <span class="erc-weight-val">${pct}%</span>
+  lastRiskParity = d;
+  const weights = Array.isArray(d.weights) ? d.weights : [];
+  container.innerHTML = weights.map(w => {
+    const pct = isNum(w.weight_pct) ? w.weight_pct : (isNum(w.weight) ? w.weight * 100 : 0);
+    return `
+      <div class="erc-weight-row font-mono" title="${escapeHtml(w.symbol)}: daily σ ${isNum(w.volatility) ? (w.volatility * 100).toFixed(2) + "%" : "—"}">
+        <span class="erc-symbol">${escapeHtml(w.symbol)}</span>
+        <div class="erc-bar-track"><div class="erc-bar-fill" style="width: ${Math.min(100, pct)}%;"></div></div>
+        <span class="erc-weight-val">${pct.toFixed(1)}%</span>
       </div>`;
-  }
+  }).join("") || stateHtml("empty", "No coins had enough history.", false);
 
-  container.innerHTML = html;
-  if (varBox && portVar !== null) {
-    varBox.textContent = `-$${Number(portVar).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (varBox) {
+    varBox.textContent = isNum(d.var_95_per_10k_usd)
+      ? `-${formatCurrency(d.var_95_per_10k_usd)} per $10k (${(d.portfolio_var_95 * 100).toFixed(2)}%)`
+      : "—";
   }
+  const lb = document.getElementById("rp-lookback");
+  if (lb) lb.textContent = `${d.lookback_days}-day vol`;
+  const extra = [];
+  if (isNum(d.equal_weight_var_95)) extra.push(`equal-weight VaR ${(d.equal_weight_var_95 * 100).toFixed(2)}%`);
+  if ((d.skipped || []).length) extra.push(`skipped (no history): ${d.skipped.join(", ")}`);
+  setSourceNote("rp-source", d, extra.join(" · "));
 }
 
 async function dispatchAnnaQuantBrief() {
-  assertInvariant(typeof window !== "undefined", "window must be defined");
-  const topAsset = (currentAssets && currentAssets[0]) ? currentAssets[0].symbol : "SOL";
-  const btcRegime = STANDALONE_FIXTURES.quotes.BTC ? STANDALONE_FIXTURES.quotes.BTC.regime : "COMPRESSION";
-  assertInvariant(typeof topAsset === "string", "topAsset must be string");
-
-  const promptText = `Generate institutional Risk Parity and Carry analysis. Top Alpha Leader: ${topAsset}, Bitcoin Regime: ${btcRegime}, perpetual funding rates and equal risk contribution weights across the top 10 universe. Recommend optimal delta-neutral hedging.`;
-
-  routeToAICopilotWithPrompt(promptText, "RISK PARITY & CARRY ENGINE");
+  if (!lastRiskParity || !lastFunding) await renderRiskAndCarryScreen();
+  if (!lastRiskParity && !lastFunding) {
+    showTerminalToast("Risk parity and funding data aren't loaded, so there is nothing to explain yet.", "error");
+    return;
+  }
+  const parts = [];
+  if (lastRiskParity) {
+    const w = (lastRiskParity.weights || []).map(x => `${x.symbol} ${fmtNum(x.weight_pct, 1)}% (daily σ ${fmtNum((x.volatility ?? NaN) * 100, 2)}%)`).join(", ");
+    parts.push(`Inverse-volatility weights over ${lastRiskParity.lookback_days} days: ${w}. ` +
+      `Portfolio 1-day 95% VaR ${fmtNum(lastRiskParity.portfolio_var_95 * 100, 2)}% (-$${fmtNum(lastRiskParity.var_95_per_10k_usd, 2)} per $10k); ` +
+      `equal-weight VaR ${fmtNum(lastRiskParity.equal_weight_var_95 * 100, 2)}%.`);
+  }
+  if (lastFunding) {
+    const rows = normalizeArray(lastFunding).map(f => `${f.symbol} ${fmtNum(f.annualized_apy, 1)}%/yr${f.squeeze_risk !== "NEUTRAL" ? ` (${f.squeeze_risk})` : ""}`).join(", ");
+    parts.push(`Hyperliquid annualised funding: ${rows}.`);
+  }
+  const promptText = `${parts.join(" ")} Explain what these numbers say about portfolio risk and positioning, and how a delta-neutral funding trade would be sized. Use only these numbers.`;
+  routeToAICopilotWithPrompt(promptText, "RISK PARITY & FUNDING");
 }
 
-// --- Tab 7: Statistical Arbitrage & Cointegration Pairs ---
-function calcOrderBookImbalance(bids, asks) {
-  assertInvariant(Array.isArray(bids), "bids must be array");
-  assertInvariant(Array.isArray(asks), "asks must be array");
-  const vBid = (bids || []).reduce((acc, b) => acc + (Number(b.amount) || 0), 0);
-  const vAsk = (asks || []).reduce((acc, a) => acc + (Number(a.amount) || 0), 0);
-  const total = vBid + vAsk;
-  if (total <= 0) return 0.0;
-  return Number(((vBid - vAsk) / total).toFixed(3));
-}
-
+// ---------------------------------------------------------------------------
+// Tab 7: pairs (Engle-Granger cointegration)
+// ---------------------------------------------------------------------------
 function renderSpreadChartSVG(container, history, zCurrent) {
   assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
   assertInvariant(Array.isArray(history), "history must be array");
@@ -2337,115 +2200,177 @@ function renderSpreadChartSVG(container, history, zCurrent) {
     </svg>`;
 }
 
-async function renderPairsScreen(selectedPair = "SOL/ETH") {
-  const sel = document.getElementById("select-coint-pair");
-  const pairKey = (selectedPair || (sel && sel.value) || "SOL/ETH").toUpperCase();
-  assertInvariant(typeof pairKey === "string", "pairKey must be string");
-  const chartBox = document.getElementById("pairs-spread-chart");
-  if (!chartBox) return;
-  assertInvariant(chartBox instanceof HTMLElement, "chartBox must be HTMLElement");
 
-  let data = await callScreener("pairs_arbitrage", { pair: pairKey });
-  if (!data) data = COINT_PAIRS_FIXTURE[pairKey] || COINT_PAIRS_FIXTURE["SOL/ETH"];
+const SIGNAL_BADGE = {
+  SHORT_SPREAD: { cls: "short-spread", label: "SHORT SPREAD" },
+  LONG_SPREAD: { cls: "long-spread", label: "LONG SPREAD" },
+  EQUILIBRIUM: { cls: "equilibrium", label: "IN RANGE" },
+  NOT_COINTEGRATED: { cls: "not-cointegrated", label: "NOT COINTEGRATED" },
+};
 
-  renderSpreadChartSVG(chartBox, data.spread_history, data.spread_zscore);
-  const betaEl = document.getElementById("pair-beta-val");
-  const zEl = document.getElementById("pair-zscore-val");
-  const hlEl = document.getElementById("pair-halflife-val");
-  const pEl = document.getElementById("pair-pval-val");
-  const badge = document.getElementById("pair-signal-badge");
+function setPairMetrics(d) {
+  const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  if (!d) {
+    ["pair-beta-val", "pair-zscore-val", "pair-halflife-val", "pair-pval-val"].forEach(id => set(id, "—"));
+    set("pairs-stationarity-tag", "ADF: —");
+    set("pairs-decay-rate", "—");
+    set("pairs-lookback", "—");
+    return;
+  }
+  set("pair-beta-val", fmtNum(d.hedge_ratio_beta, 4));
+  set("pair-zscore-val", isNum(d.spread_zscore) ? `${d.spread_zscore >= 0 ? "+" : ""}${d.spread_zscore.toFixed(2)}σ` : "—");
+  set("pair-halflife-val", isNum(d.half_life_days) ? `${d.half_life_days.toFixed(1)} days` : "n/a (not mean-reverting)");
+  set("pair-pval-val", isNum(d.adf_tstat) ? `${d.adf_tstat.toFixed(3)} (${d.significance})` : "—");
+  const cv = d.critical_values || {};
+  set("pairs-stationarity-tag", isNum(d.adf_tstat)
+    ? `ADF t = ${d.adf_tstat.toFixed(2)} · ${d.is_stationary ? `cointegrated at ${d.significance}` : `not significant (5% needs ≤ ${cv["5%"] ?? -3.34})`}`
+    : "ADF: —");
+  set("pairs-decay-rate", isNum(d.half_life_days) && d.half_life_days > 0 ? `OU λ ${(Math.LN2 / d.half_life_days).toFixed(3)}/day` : "no mean reversion");
+  set("pairs-lookback", `${d.lookback_days} days (chart: last ${(d.spread_history || []).length})`);
+}
+
+function setPairLegs(d, errorMessage) {
   const legA = document.getElementById("pair-leg-a");
   const legB = document.getElementById("pair-leg-b");
-  const decayEl = document.getElementById("pairs-decay-rate");
-  const stationTag = document.getElementById("pairs-stationarity-tag");
-
-  if (betaEl) betaEl.textContent = Number(data.hedge_ratio_beta).toFixed(4);
-  if (zEl) zEl.textContent = `${data.spread_zscore >= 0 ? "+" : ""}${Number(data.spread_zscore).toFixed(2)}σ`;
-  if (hlEl) hlEl.textContent = `${Number(data.half_life_days).toFixed(1)} Days`;
-  if (pEl) pEl.textContent = Number(data.p_value_adf).toFixed(3);
-  if (decayEl) decayEl.textContent = `O-U Decay ${(Math.log(2) / data.half_life_days).toFixed(3)}/period`;
-  if (stationTag) stationTag.textContent = data.is_stationary ? `ADF: Stationary (p=${Number(data.p_value_adf).toFixed(3)})` : "ADF: Non-Stationary";
-
-  const sig = data.signal || "EQUILIBRIUM";
+  const badge = document.getElementById("pair-signal-badge");
+  if (!legA || !legB) return;
+  const sig = d ? (d.signal || "NOT_COINTEGRATED") : null;
+  const meta = sig ? (SIGNAL_BADGE[sig] || SIGNAL_BADGE.NOT_COINTEGRATED) : { cls: "", label: "NO DATA" };
   if (badge) {
-    badge.textContent = sig.replace("_", " ");
-    badge.className = `badge-status-pill font-mono ${sig.toLowerCase().replace("_", "-")}`;
+    badge.textContent = meta.label;
+    badge.className = `badge-status-pill font-mono ${meta.cls}`;
   }
-  if (legA && legB) {
-    if (sig === "SHORT_SPREAD") {
-      legA.textContent = `Sell $5,000 ${data.asset_a}`;
-      legA.className = "sizing-leg leg-a";
-      legB.textContent = `Buy $5,000 ${data.asset_b} (×${Number(data.hedge_ratio_beta).toFixed(4)})`;
-      legB.className = "sizing-leg leg-b";
-    } else if (sig === "LONG_SPREAD") {
-      legA.textContent = `Buy $5,000 ${data.asset_a}`;
-      legA.className = "sizing-leg leg-b";
-      legB.textContent = `Sell $5,000 ${data.asset_b} (×${Number(data.hedge_ratio_beta).toFixed(4)})`;
-      legB.className = "sizing-leg leg-a";
-    } else {
-      legA.textContent = `Neutral: Dispersion within ±0.5σ equilibrium`;
-      legA.className = "sizing-leg";
-      legB.textContent = `Standby for ±2.0σ trigger threshold`;
-      legB.className = "sizing-leg";
-    }
+  legA.className = "sizing-leg";
+  legB.className = "sizing-leg";
+  if (!d) {
+    legA.textContent = errorMessage || "—";
+    legB.textContent = "";
+    return;
+  }
+  const beta = Math.abs(d.hedge_ratio_beta);
+  const gross = 10000;
+  const notionalA = gross / (1 + beta);
+  const notionalB = gross - notionalA;
+  const fmt = v => formatCurrency(Math.round(v));
+  if (sig === "SHORT_SPREAD") {
+    legA.textContent = `Sell ${fmt(notionalA)} ${d.asset_a}`;
+    legA.className = "sizing-leg leg-a";
+    legB.textContent = `Buy ${fmt(notionalB)} ${d.asset_b} (β ${beta.toFixed(4)})`;
+    legB.className = "sizing-leg leg-b";
+  } else if (sig === "LONG_SPREAD") {
+    legA.textContent = `Buy ${fmt(notionalA)} ${d.asset_a}`;
+    legA.className = "sizing-leg leg-b";
+    legB.textContent = `Sell ${fmt(notionalB)} ${d.asset_b} (β ${beta.toFixed(4)})`;
+    legB.className = "sizing-leg leg-a";
+  } else if (sig === "EQUILIBRIUM") {
+    legA.textContent = "Cointegrated, but the spread is inside ±2σ: no entry.";
+    legB.textContent = "An entry needs |z| ≥ 2.";
+  } else {
+    legA.textContent = "The spread isn't stationary at 5%, so there is no pair trade.";
+    legB.textContent = "Pick a significant pair from the scan below.";
   }
 }
 
-async function renderL2Microstructure(container, symbol = "BTC") {
-  assertInvariant(container instanceof HTMLElement, "container must be HTMLElement");
-  assertInvariant(typeof symbol === "string", "symbol must be string");
-  let depth = await callScreener("l2_depth", { symbol });
-  if (!depth) depth = generateL2DepthFixture(symbol);
-  const obi = calcOrderBookImbalance(depth.bids, depth.asks);
-  const bidPct = Math.round(((obi + 1.0) / 2.0) * 100);
-  const askPct = 100 - bidPct;
-  const bidRows = (depth.bids || []).slice(0, 5).map(b => `
-    <tr><td class="price-bid font-mono">${formatCurrency(b.price)}</td><td class="font-mono text-right">${b.amount}</td></tr>
-  `).join("");
-  const askRows = (depth.asks || []).slice(0, 5).map(a => `
-    <tr><td class="price-ask font-mono">${formatCurrency(a.price)}</td><td class="font-mono text-right">${a.amount}</td></tr>
-  `).join("");
+async function renderPairsScreen(selectedPair) {
+  const sel = document.getElementById("select-coint-pair");
+  const pairKey = String(selectedPair || (sel && sel.value) || "SOL/ETH").toUpperCase();
+  const chartBox = document.getElementById("pairs-spread-chart");
+  if (!chartBox) return;
 
-  container.innerHTML = `
-    <div class="l2-micro-header">
-      <span class="font-mono font-bold">L2 MICROSTRUCTURE &amp; OBI DEPTH</span>
-      <span class="compliance-tag font-mono">Top Spread: ${depth.spread_bps} bps</span>
-    </div>
-    <div class="obi-track-box">
-      <div class="obi-label-row font-mono">
-        <span class="price-bid">Bids: ${bidPct}% (${depth.total_bid_vol})</span>
-        <span class="font-bold">OBI: ${obi >= 0 ? "+" : ""}${obi}</span>
-        <span class="price-ask">Asks: ${askPct}% (${depth.total_ask_vol})</span>
-      </div>
-      <div class="obi-bar-track">
-        <div class="obi-bar-bid" style="width: ${bidPct}%;"></div>
-        <div class="obi-bar-ask" style="width: ${askPct}%;"></div>
-      </div>
-    </div>
-    <div class="l2-grid">
-      <table class="l2-depth-table">
-        <thead><tr><th>Bid Price</th><th class="text-right">Size</th></tr></thead>
-        <tbody>${bidRows}</tbody>
-      </table>
-      <table class="l2-depth-table">
-        <thead><tr><th>Ask Price</th><th class="text-right">Size</th></tr></thead>
-        <tbody>${askRows}</tbody>
-      </table>
-    </div>`;
+  showPanelState(chartBox, "loading", `Testing ${pairKey} for cointegration…`);
+  let d;
+  try {
+    d = await callScreener("pairs_arbitrage", { pair: pairKey });
+  } catch (err) {
+    lastPair = null;
+    showPanelState(chartBox, "error", `Couldn't test ${pairKey}: ${errorText(err)}`, () => renderPairsScreen(pairKey));
+    setPairMetrics(null);
+    setPairLegs(null, "No data for this pair.");
+    setSourceNote("pairs-source", null);
+    return;
+  }
+  lastPair = d;
+  const hist = Array.isArray(d.spread_history) ? d.spread_history.filter(p => isNum(p.z)) : [];
+  if (hist.length >= 2) renderSpreadChartSVG(chartBox, hist, d.spread_zscore);
+  else showPanelState(chartBox, "empty", "Not enough history to chart the spread.");
+  setPairMetrics(d);
+  setPairLegs(d);
+  setSourceNote("pairs-source", d, d.method || "");
+}
+
+async function loadPairsScan() {
+  const box = document.getElementById("pairs-scan-container");
+  const sel = document.getElementById("select-coint-pair");
+  if (!box) return;
+  showPanelState(box, "loading", "Scanning every pair of the 8 largest perp-listed coins…");
+  let d;
+  try {
+    d = await callScreener("pairs_scan");
+  } catch (err) {
+    showPanelState(box, "error", `Pair scan failed: ${errorText(err)}`, loadPairsScan);
+    return;
+  }
+  const rows = Array.isArray(d.pairs) ? d.pairs : [];
+  if (sel && rows.length) {
+    const current = sel.value;
+    sel.innerHTML = rows.map(r => `<option value="${escapeHtml(r.pair)}">${escapeHtml(r.pair)} · t ${fmtNum(r.adf_tstat, 2)} (${escapeHtml(r.significance)})</option>`).join("");
+    if (rows.some(r => r.pair === current)) sel.value = current;
+    else {
+      const opt = document.createElement("option");
+      opt.value = current; opt.textContent = current;
+      sel.insertBefore(opt, sel.firstChild);
+      sel.value = current;
+    }
+  }
+  box.innerHTML = `
+    <table class="pairs-scan-table font-mono">
+      <thead><tr><th>Pair</th><th>ADF t</th><th>Significance</th><th>Spread z</th><th>Half-life</th><th>Signal</th></tr></thead>
+      <tbody>${rows.map(r => {
+        const meta = SIGNAL_BADGE[r.signal] || SIGNAL_BADGE.NOT_COINTEGRATED;
+        return `<tr data-pair="${escapeHtml(r.pair)}" tabindex="0">
+          <td class="font-bold">${escapeHtml(r.pair)}</td>
+          <td>${fmtNum(r.adf_tstat, 2)}</td>
+          <td>${escapeHtml(r.significance)}</td>
+          <td>${isNum(r.spread_zscore) ? `${r.spread_zscore >= 0 ? "+" : ""}${r.spread_zscore.toFixed(2)}` : "—"}</td>
+          <td>${isNum(r.half_life_days) ? r.half_life_days.toFixed(1) + " d" : "—"}</td>
+          <td><span class="badge-status-pill ${meta.cls}">${meta.label}</span></td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>`;
+  setSourceNote("pairs-scan-source", d, `${d.lookback_days}-day log prices · 1% ≤ ${d.critical_values?.["1%"]}, 5% ≤ ${d.critical_values?.["5%"]}`);
+  box.querySelectorAll("tr[data-pair]").forEach(tr => {
+    const pick = () => {
+      const p = tr.getAttribute("data-pair");
+      if (sel) sel.value = p;
+      renderPairsScreen(p);
+    };
+    tr.addEventListener("click", pick);
+    tr.addEventListener("keydown", e => { if (e.key === "Enter") pick(); });
+  });
+}
+
+function loadPairsTab() {
+  renderPairsScreen();
+  loadPairsScan();
 }
 
 async function dispatchAnnaStatArb() {
-  const sel = document.getElementById("select-coint-pair");
-  const pair = (sel && sel.value) ? sel.value : "SOL/ETH";
-  assertInvariant(typeof pair === "string", "pair must be string");
-  const data = COINT_PAIRS_FIXTURE[pair] || COINT_PAIRS_FIXTURE["SOL/ETH"];
-  assertInvariant(Boolean(data), "data must exist");
-
-  const promptText = `Analyze statistical arbitrage cointegration strategy for ${pair}. Current spread signal: ${data.signal} (Z-Score: ${data.spread_zscore >= 0 ? "+" : ""}${data.spread_zscore}σ, Hedge Ratio β: ${data.hedge_ratio_beta}, Half-Life: ${data.half_life_days} days, ADF Stationarity: ${data.is_stationary ? "Stationary" : "Non-Stationary"}). Detail mean-reversion trade execution and stop-loss criteria.`;
-
-  routeToAICopilotWithPrompt(promptText, `PAIR ${pair} STAT-ARB`);
+  if (!lastPair) await renderPairsScreen();
+  const d = lastPair;
+  if (!d) {
+    showTerminalToast("No pair result is loaded, so there is nothing to explain yet.", "error");
+    return;
+  }
+  const promptText = `Engle-Granger test for ${d.pair} over ${d.lookback_days} days: hedge ratio β ${fmtNum(d.hedge_ratio_beta, 4)}, ` +
+    `ADF t-statistic ${fmtNum(d.adf_tstat, 3)} (significance: ${d.significance}; 5% critical value ${d.critical_values?.["5%"]}), ` +
+    `current spread z ${fmtNum(d.spread_zscore, 2)}, half-life ${isNum(d.half_life_days) ? d.half_life_days.toFixed(1) + " days" : "n/a"}, signal ${d.signal}. ` +
+    `Explain what this means for a mean-reversion pair trade, including when not to trade it. Use only these numbers.`;
+  routeToAICopilotWithPrompt(promptText, `PAIR ${d.pair}`);
 }
 
+// ---------------------------------------------------------------------------
+// Tab 8: optional AI commentary
+// ---------------------------------------------------------------------------
 function routeToAICopilotWithPrompt(promptText, targetLabel) {
   assertInvariant(typeof promptText === "string" && promptText.length > 0, "promptText must be non-empty string");
   assertInvariant(typeof targetLabel === "string", "targetLabel must be string");
@@ -2489,57 +2414,83 @@ function updateAICopilotContextLabel() {
   assertInvariant(label.textContent.length > 0, "label content must be set");
 }
 
+
+// A compact, factual snapshot of what the app has loaded, for the model.
+function buildMarketContext(promptText) {
+  const lines = [];
+  if (lastBreadth) {
+    lines.push(`Market (CoinGecko, ${fmtUtc(lastBreadth.as_of)}): total cap ${formatCurrency(lastBreadth.total_market_cap_usd)}, ` +
+      `24h volume ${formatCurrency(lastBreadth.total_volume_24h_usd)}, BTC dominance ${fmtNum(lastBreadth.btc_dominance_percentage, 1)}%, ` +
+      `${lastBreadth.advances_count} up / ${lastBreadth.declines_count} down over 24h.`);
+  }
+  if (currentAssets.length) {
+    const top = [...currentAssets].sort((a, b) => a.rank - b.rank).slice(0, 10);
+    lines.push("Top coins by Alpha Score (score, 24h, 7d, 24h volume): " +
+      top.map(a => `${a.symbol} ${a.momentum_score.toFixed(2)}, ${fmtPct(a.percent_change_24h)}, ${fmtPct(a.percent_change_7d)}, ${formatCurrency(a.volume_24h_usd)}`).join("; ") + ".");
+  }
+  const mentioned = new Set((String(promptText).toUpperCase().match(/\b[A-Z0-9]{2,10}\b/g) || []));
+  const extra = rawAssets.filter(a => mentioned.has(a.symbol) && !(currentAssets.slice(0, 10).some(t => t.symbol === a.symbol)));
+  extra.slice(0, 5).forEach(a => {
+    lines.push(`${a.symbol}: price ${formatCurrency(a.price_usd)}, 24h ${fmtPct(a.percent_change_24h)}, 7d ${fmtPct(a.percent_change_7d)}, ` +
+      `24h volume ${formatCurrency(a.volume_24h_usd)}, 24h-range vol ${isNum(a.parkinson_vol) ? (a.parkinson_vol * 100).toFixed(2) + "%" : "n/a"}.`);
+  });
+  if (selectedAsset) lines.push(`Selected coin: ${selectedAsset.symbol}.`);
+  if (lastFunding) {
+    const crowded = normalizeArray(lastFunding).filter(f => f.squeeze_risk !== "NEUTRAL").map(f => `${f.symbol} ${fmtNum(f.annualized_apy, 1)}%/yr`);
+    lines.push(`Hyperliquid funding flags: ${crowded.length ? crowded.join(", ") : "none"}.`);
+  }
+  if (lastRiskParity) lines.push(`Risk-parity basket 1-day 95% VaR: ${fmtNum(lastRiskParity.portfolio_var_95 * 100, 2)}%.`);
+  if (lastPair) lines.push(`Last pair test: ${lastPair.pair}, ADF t ${fmtNum(lastPair.adf_tstat, 2)} (${lastPair.significance}), z ${fmtNum(lastPair.spread_zscore, 2)}.`);
+  return lines.length ? lines.join("\n") : "No market data has loaded in the app yet.";
+}
+
 async function runAICopilotSynthesis() {
   const promptInput = document.getElementById("input-ai-terminal-prompt");
   const responseBody = document.getElementById("ai-terminal-response-body");
   const spinner = document.getElementById("ai-copilot-spinner");
   const runBtn = document.getElementById("btn-run-ai-copilot");
   const sourceBadge = document.getElementById("ai-source-badge");
-  assertInvariant(promptInput !== null, "prompt input must exist");
-  assertInvariant(responseBody !== null, "response body must exist");
+  if (!promptInput || !responseBody) return;
 
   const promptText = (promptInput.value || "").trim();
   if (!promptText) return;
 
+  await runtimeReady;
+  aiHasOutput = false;
+  if (!llmAvailable()) {
+    if (sourceBadge) sourceBadge.textContent = "AI unavailable";
+    responseBody.textContent = "Anna's language model isn't available in this session, so there is no AI commentary. Every other screen in this app works without it.";
+    return;
+  }
+
   if (runBtn) runBtn.disabled = true;
   if (spinner) spinner.style.display = "inline-block";
-  responseBody.textContent = "Querying Anna Host LLM for real-time quantitative reasoning...";
-
-  const ctx = {
-    topAsset: selectedAsset ? selectedAsset.symbol : "SOL",
-    btcPrice: "$64,250",
-    breadthPct: "83%"
-  };
+  if (sourceBadge) sourceBadge.textContent = "Anna AI";
+  responseBody.textContent = "Asking Anna's model…";
 
   const messages = [
     {
       role: "system",
       content: {
         type: "text",
-        text: "You are an institutional quantitative portfolio manager and crypto risk architect inside Anna AI OS. Provide clinical, structured quantitative analysis using statistical arbitrage, Parkinson volatility, and factor momentum. Return clean markdown without conversational filler."
-      }
+        text: "You explain crypto market statistics computed by the CMC Alpha Terminal app. Use only the numbers in the market context and the question. " +
+          "If a number you would need isn't there, say it isn't available; never estimate or invent one. Be concise, use plain markdown, and note that this is not investment advice.",
+      },
     },
-    {
-      role: "user",
-      content: {
-        type: "text",
-        text: `[Market Context: Selected Asset: ${ctx.topAsset}, BTC Price: ${ctx.btcPrice}, Advance/Decline Breadth: ${ctx.breadthPct}]\n\nUser Question: ${promptText}`
-      }
-    }
+    { role: "user", content: { type: "text", text: `[Market context]\n${buildMarketContext(promptText)}\n\n[Question]\n${promptText}` } },
   ];
 
   try {
     const aiText = await callAnnaLLM(messages, 800);
-    if (aiText && typeof aiText === "string" && aiText.trim().length > 0) {
-      if (sourceBadge) sourceBadge.textContent = "Anna Host LLM";
+    if (aiText && aiText.trim()) {
       responseBody.textContent = aiText.trim();
+      aiHasOutput = true;
     } else {
-      if (sourceBadge) sourceBadge.textContent = "Deterministic Quant Engine";
-      responseBody.textContent = generateLocalFallbackAlphaSynthesis(promptText, ctx);
+      responseBody.textContent = "The model returned an empty answer.";
     }
   } catch (err) {
-    console.error("AI Copilot synthesis error:", err);
-    responseBody.textContent = generateLocalFallbackAlphaSynthesis(promptText, ctx);
+    if (sourceBadge) sourceBadge.textContent = "AI error";
+    responseBody.textContent = `The model request failed: ${errorText(err)}`;
   } finally {
     if (runBtn) runBtn.disabled = false;
     if (spinner) spinner.style.display = "none";
@@ -2549,29 +2500,25 @@ async function runAICopilotSynthesis() {
 async function dispatchAICopilotToAnnaChat() {
   const responseBody = document.getElementById("ai-terminal-response-body");
   const dispatchBtn = document.getElementById("btn-dispatch-ai-chat");
-  assertInvariant(responseBody !== null, "responseBody must exist");
-  assertInvariant(dispatchBtn !== null, "dispatchBtn must exist");
+  if (!responseBody || !dispatchBtn) return;
 
   const text = (responseBody.textContent || "").trim();
-  if (!text || text.startsWith("Click \"Run AI Alpha Synthesis\"")) {
-    showTerminalToast("Generate an AI synthesis first before dispatching.");
+  if (!aiHasOutput || !text) {
+    showTerminalToast("Run the AI commentary first; there is nothing to send yet.", "error");
     return;
   }
 
   const promptInput = document.getElementById("input-ai-terminal-prompt");
-  const query = promptInput ? promptInput.value.trim() : "Market Intelligence";
-  const formattedMsg = `### ANNA AI ALPHA SYNTHESIS (${query})\n\n${text}\n\n*Emitted from CMC Alpha Terminal · Anna AI OS v1.1.1*`;
+  const query = promptInput ? promptInput.value.trim() : "Market question";
+  const formattedMsg = `### CMC Alpha Terminal · AI commentary (${query})\n\n${text}\n\n*From CMC Alpha Terminal v${APP_VERSION}. Data: CoinGecko and Hyperliquid public APIs. Not investment advice.*`;
 
   const originalContent = dispatchBtn.innerHTML;
   dispatchBtn.disabled = true;
-  dispatchBtn.innerHTML = `<span>Dispatching...</span>`;
-
-  await safeDispatchChatMessage(formattedMsg);
-
+  dispatchBtn.innerHTML = `<span>Sending…</span>`;
+  const sent = await safeDispatchChatMessage(formattedMsg);
   dispatchBtn.classList.add("btn-dispatched");
-  dispatchBtn.innerHTML = `<span>✓ Dispatched to Anna Chat</span>`;
-  showTerminalToast("AI Alpha report successfully dispatched to Anna Chat.");
-
+  dispatchBtn.innerHTML = sent ? `<span>✓ Sent to Anna chat</span>` : `<span>Copied to clipboard</span>`;
+  showTerminalToast(sent ? "Sent to Anna chat." : "Anna chat isn't available here; the text was copied to your clipboard.");
   setTimeout(() => {
     dispatchBtn.classList.remove("btn-dispatched");
     dispatchBtn.innerHTML = originalContent;
@@ -2610,7 +2557,33 @@ function initAICopilot() {
   });
 }
 
-// Navigation Tabs
+
+// ---------------------------------------------------------------------------
+// Navigation and boot. Each tab loads the first time it is opened.
+// ---------------------------------------------------------------------------
+const TAB_LOADERS = {
+  "tab-momentum": () => { if (rawAssets.length === 0 && !momentumError) renderMomentumScreen(); },
+  "tab-volatility": renderVolatilityRegimes,
+  "tab-liquidity": renderLiquidityDepth,
+  "tab-inspector": renderAssetInspector,
+  "tab-correlation": renderCorrelationHeatmap,
+  "tab-risk-parity": renderRiskAndCarryScreen,
+  "tab-pairs": loadPairsTab,
+};
+
+function onTabShown(tabId) {
+  if (tabId === "tab-ai-copilot") { updateAICopilotContextLabel(); return; }
+  if (tabId === "tab-inspector") {
+    const want = normalizeCommandTicker(document.getElementById("inspector-search-input")?.value || "BTC") || "BTC";
+    if (want !== lastInspected) renderAssetInspector();
+    return;
+  }
+  if (loadedTabs.has(tabId)) return;
+  loadedTabs.add(tabId);
+  const loader = TAB_LOADERS[tabId];
+  if (loader) loader();
+}
+
 document.querySelectorAll(".nav-tab").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
@@ -2620,15 +2593,10 @@ document.querySelectorAll(".nav-tab").forEach(btn => {
     const panel = document.getElementById(target);
     if (panel) panel.classList.add("active");
     persistWorkspaceState("cmc_alpha_active_tab", target);
-    if (target === "tab-inspector") renderAssetInspector();
-    if (target === "tab-correlation") renderCorrelationHeatmap();
-    if (target === "tab-risk-parity") renderRiskAndCarryScreen();
-    if (target === "tab-pairs") renderPairsScreen();
-    if (target === "tab-ai-copilot") updateAICopilotContextLabel();
+    onTabShown(target);
   });
 });
 
-// Initialization on DOM Ready
 window.addEventListener("DOMContentLoaded", () => {
   initTableSorting();
   initDensityToggle();
@@ -2639,54 +2607,41 @@ window.addEventListener("DOMContentLoaded", () => {
   initSearchAndFilterEvents();
   initAnnaChatIntegration();
   initKeyboardEngine();
-  initWorkspacePersistence();
+  initSettingsModal();
   initCommandPalette();
-  initSettingsVault();
   initAICopilot();
 
-  document.getElementById("btn-refresh-volatility")?.addEventListener("click", () => {
-    showTerminalToast("Recalculating Parkinson realized volatility regimes...");
-    renderVolatilityRegimes();
-  });
-  document.getElementById("btn-refresh-liquidity")?.addEventListener("click", () => {
-    showTerminalToast("Refreshing institutional liquidity and turnover metrics...");
-    renderLiquidityDepth();
-  });
+  document.getElementById("btn-refresh-volatility")?.addEventListener("click", renderVolatilityRegimes);
+  document.getElementById("btn-refresh-liquidity")?.addEventListener("click", renderLiquidityDepth);
   document.getElementById("btn-search-asset")?.addEventListener("click", renderAssetInspector);
-  document.getElementById("benchmark-overlay-select")?.addEventListener("change", () => renderAssetInspector());
+  document.getElementById("benchmark-overlay-select")?.addEventListener("change", () => {
+    if (lastInspected) renderInteractiveChart(lastInspected);
+  });
   document.getElementById("btn-refresh-risk-parity")?.addEventListener("click", renderRiskAndCarryScreen);
   document.getElementById("btn-dispatch-anna")?.addEventListener("click", dispatchAnnaQuantBrief);
   document.getElementById("btn-footer-dispatch")?.addEventListener("click", dispatchAnnaQuantBrief);
-  document.getElementById("filter-alpha-mode")?.addEventListener("change", applyLocalFiltersAndSort);
+  document.getElementById("filter-alpha-mode")?.addEventListener("change", onAlphaModeChange);
   document.getElementById("kyle-order-size-select")?.addEventListener("change", () => {
-    if (selectedAsset) renderSlippageMatrix(selectedAsset);
+    if (inspectorDepth) renderSlippageMatrix(inspectorDepth);
   });
-  document.getElementById("select-coint-pair")?.addEventListener("change", (e) => {
-    renderPairsScreen(e.target.value);
-  });
+  document.getElementById("select-coint-pair")?.addEventListener("change", (e) => renderPairsScreen(e.target.value));
   document.getElementById("btn-dispatch-stat-arb")?.addEventListener("click", dispatchAnnaStatArb);
-
-  const inspectorInput = document.getElementById("inspector-search-input");
-  inspectorInput?.addEventListener("keydown", (e) => {
+  document.getElementById("inspector-search-input")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
       renderAssetInspector();
     }
   });
 
-  // Load Initial Dataset. Give the host runtime connection a bounded window to
-  // settle first, so the first screen doesn't spuriously fall back to fixtures
-  // while a live host connection is still resolving.
-  const runtimeTimeout = new Promise(resolve => setTimeout(resolve, 800));
-  Promise.race([runtimeReady, runtimeTimeout]).then(() => {
-    renderMomentumScreen();
-    renderVolatilityRegimes();
-    renderLiquidityDepth();
-    renderAssetInspector();
-    renderCorrelationHeatmap();
-    renderRiskAndCarryScreen();
-  });
-  renderPairsScreen();
+  // Restores weights and the saved coin; clicking the saved tab loads that tab.
+  initWorkspacePersistence();
+  updateWeightPills();
+
+  // The momentum universe feeds the palette, the AI context and the ribbon's neighbours,
+  // so it always loads. Everything else waits until its tab is opened.
+  loadedTabs.add("tab-momentum");
+  renderMomentumScreen();
+  renderBreadthRibbon();
+  const active = document.querySelector(".nav-tab.active")?.getAttribute("data-tab");
+  if (active && active !== "tab-momentum") onTabShown(active);
 });
-
-

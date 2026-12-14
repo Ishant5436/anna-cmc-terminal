@@ -21,7 +21,7 @@
         <div class="brand-meta">
           <div class="brand-title-row">
             <span class="brand-title">CMC Alpha</span>
-            <span class="hud-badge">v1.1.1</span>
+            <span class="hud-badge">v1.2.0</span>
           </div>
         </div>
       </div>
@@ -58,18 +58,18 @@
         </button>
         <button class="nav-tab" data-tab="tab-ai-copilot">
           <span class="tab-num">8</span>
-          <span class="tab-name">AI ALPHA</span>
+          <span class="tab-name">ASK AI</span>
         </button>
       </nav>
 
       <!-- Toolbar Right: Dense Terminal Action Strip -->
       <div class="header-status-group font-mono">
-        <button class="terminal-tool-btn" id="btn-open-cmd" title="Bloomberg Command Palette (Space or Cmd+K)">
+        <button class="terminal-tool-btn" id="btn-open-cmd" title="Command palette (Space or Cmd+K)">
           <span>&gt; CMD</span>
         </button>
 
-        <button class="terminal-tool-btn" id="btn-open-settings" title="Settings & API Key (,)">
-          <span>CONFIG</span>
+        <button class="terminal-tool-btn" id="btn-open-settings" title="Data sources & settings (,)">
+          <span>SOURCES</span>
         </button>
 
         <button class="terminal-tool-btn" id="btn-open-shortcuts" title="Hotkeys Cheatsheet (?)">
@@ -82,7 +82,7 @@
 
         <div class="terminal-status-tag" id="host-status" title="Connection Latency & Engine State">
           <span class="status-marker">●</span>
-          <span id="host-label">LIVE 42ms</span>
+          <span id="host-label">Connecting…</span>
         </div>
       </div>
     </header>
@@ -94,35 +94,35 @@
         <button class="popover-close-btn" id="btn-close-conn-popover" aria-label="Close diagnostics">&times;</button>
       </div>
       <div class="popover-grid font-mono">
-        <div class="popover-row"><span class="popover-k">Status:</span><span class="popover-v up" id="diag-status">Connected · Healthy</span></div>
-        <div class="popover-row"><span class="popover-k">Endpoint:</span><span class="popover-v" id="diag-endpoint">anna.partners/ws/v1</span></div>
-        <div class="popover-row"><span class="popover-k">Round-Trip:</span><span class="popover-v font-bold" id="diag-latency">42 ms</span></div>
-        <div class="popover-row"><span class="popover-k">Last Heartbeat:</span><span class="popover-v" id="diag-heartbeat">1s ago</span></div>
-        <div class="popover-row"><span class="popover-k">Engine:</span><span class="popover-v">Parkinson Extreme-Value</span></div>
+        <div class="popover-row"><span class="popover-k">Status:</span><span class="popover-v" id="diag-status">Connecting…</span></div>
+        <div class="popover-row"><span class="popover-k">Endpoint:</span><span class="popover-v" id="diag-endpoint">—</span></div>
+        <div class="popover-row"><span class="popover-k">Round-Trip:</span><span class="popover-v font-bold" id="diag-latency">—</span></div>
+        <div class="popover-row"><span class="popover-k">Last Heartbeat:</span><span class="popover-v" id="diag-heartbeat">—</span></div>
+        <div class="popover-row"><span class="popover-k">Compute:</span><span class="popover-v">cmc-screener, on your machine</span></div>
       </div>
-      <button class="action-btn-ghost btn-full-width" id="btn-reconnect-feed">Reconnect Transport</button>
+      <button class="action-btn-ghost btn-full-width" id="btn-reconnect-feed">Check Connection</button>
     </div>
 
     <!-- Compact Micro-Summary Ribbon (Audited KPI Pattern) -->
     <section class="market-ribbon" aria-label="Market Overview">
       <div class="ribbon-stat-item">
         <span class="ribbon-stat-label">Market Cap:</span>
-        <span class="ribbon-stat-val font-mono up" id="ribbon-mcap">$2.34T <span class="delta-tag glyph-up">▲ 1.2%</span></span>
+        <span class="ribbon-stat-val font-mono" id="ribbon-mcap">—</span>
       </div>
       <span class="ribbon-sep">&middot;</span>
       <div class="ribbon-stat-item">
         <span class="ribbon-stat-label">24H Vol:</span>
-        <span class="ribbon-stat-val font-mono" id="ribbon-vol">$68.5B <span class="delta-tag glyph-up">▲ 3.4%</span></span>
+        <span class="ribbon-stat-val font-mono" id="ribbon-vol">—</span>
       </div>
       <span class="ribbon-sep">&middot;</span>
       <div class="ribbon-stat-item">
         <span class="ribbon-stat-label">BTC Dom:</span>
-        <span class="ribbon-stat-val font-mono" id="ribbon-btc-dom">54.8% <span class="delta-tag glyph-down">▼ 0.2%</span></span>
+        <span class="ribbon-stat-val font-mono" id="ribbon-btc-dom">—</span>
       </div>
       <span class="ribbon-sep">&middot;</span>
-      <div class="ribbon-stat-item" title="Ratio of Advancing to Declining Assets across Top 100">
+      <div class="ribbon-stat-item" title="Coins up vs down over 24h, top 100 by market cap, stablecoins and wrapped tokens excluded">
         <span class="ribbon-stat-label">Breadth:</span>
-        <span class="ribbon-stat-val font-mono up" id="ribbon-breadth">1.85:1 <span class="breadth-pill up">Bullish (65 Adv / 35 Dec)</span></span>
+        <span class="ribbon-stat-val font-mono" id="ribbon-breadth">—</span>
       </div>
     </section>
 
@@ -135,10 +135,10 @@
           <div class="panel-headline-row">
             <h2 class="panel-heading font-mono">CROSS-SECTIONAL MOMENTUM SCREENER</h2>
             <div class="controls-group">
-              <span class="last-updated-text font-mono" id="momentum-last-updated">Updated: 14:32:07 UTC</span>
-              <button class="action-btn-primary" id="btn-apply-filters">
+              <span class="last-updated-text font-mono" id="momentum-last-updated">Source: loading…</span>
+              <button class="action-btn-primary" id="btn-apply-filters" title="Fetch fresh market data (r)">
                 <span class="btn-spinner hidden" id="momentum-spinner"></span>
-                <span id="apply-btn-label">APPLY FILTERS</span>
+                <span id="apply-btn-label">Refresh</span>
               </button>
             </div>
           </div>
@@ -154,8 +154,9 @@
             <div class="filter-item">
               <label for="filter-min-volume" class="filter-label">Min Volume:</label>
               <select id="filter-min-volume" class="hud-select-sm font-mono">
-                <option value="100000000">$100M+</option>
-                <option value="500000000" selected>$500M+</option>
+                <option value="10000000">$10M+</option>
+                <option value="100000000" selected>$100M+</option>
+                <option value="500000000">$500M+</option>
                 <option value="1000000000">$1B+</option>
                 <option value="0">All Volumes</option>
               </select>
@@ -164,9 +165,9 @@
             <div class="filter-item">
               <label for="filter-universe" class="filter-label">Universe:</label>
               <select id="filter-universe" class="hud-select-sm font-mono">
-                <option value="top100" selected>Top 100 Large Caps</option>
-                <option value="layer1">Layer 1 Protocols</option>
-                <option value="defi">DeFi Bluechips</option>
+                <option value="100" selected>Top 100 by market cap</option>
+                <option value="50">Top 50 by market cap</option>
+                <option value="25">Top 25 by market cap</option>
               </select>
             </div>
 
@@ -174,7 +175,7 @@
               <label for="filter-alpha-mode" class="filter-label">Alpha Mode:</label>
               <select id="filter-alpha-mode" class="hud-select-sm font-mono">
                 <option value="raw" selected>Raw Multi-Factor</option>
-                <option value="neutral">Beta-Neutral Residual</option>
+                <option value="neutral">Beta-Neutral (24h minus β × BTC)</option>
               </select>
             </div>
 
@@ -193,7 +194,7 @@
           <!-- Secondary Meta Bar: Count & Data Export Cluster -->
           <div class="table-meta-bar">
             <div class="meta-left">
-              <span class="result-count-tag font-mono" id="filter-result-count">Showing 7 of 100 assets passing filters</span>
+              <span class="result-count-tag font-mono" id="filter-result-count">Loading…</span>
               <span class="click-hint-tag font-mono">Select any row to inspect score breakdown</span>
             </div>
             <div class="table-export-cluster">
@@ -244,7 +245,7 @@
                       <th class="th-sortable" data-sort="momentum_score" style="width: 155px;" aria-sort="descending">
                         <div class="th-content">
                           <span>Alpha Score (0-10)</span>
-                          <span class="methodology-trigger" id="btn-explain-alpha" title="Click to view Alpha Score institutional formula">ⓘ</span>
+                          <span class="methodology-trigger" id="btn-explain-alpha" title="How the Alpha Score is calculated">ⓘ</span>
                           <span class="sort-indicator">▼</span>
                         </div>
                       </th>
@@ -262,13 +263,13 @@
               <div class="detail-pane-header">
                 <div class="detail-asset-info">
                   <div class="detail-symbol-row">
-                    <span class="detail-symbol" id="detail-symbol">SOL</span>
-                    <span class="detail-name" id="detail-name">Solana</span>
-                    <span class="detail-rank-badge font-mono" id="detail-rank">Rank #1</span>
+                    <span class="detail-symbol" id="detail-symbol">—</span>
+                    <span class="detail-name" id="detail-name"></span>
+                    <span class="detail-rank-badge font-mono" id="detail-rank">—</span>
                   </div>
                   <div class="detail-price-row font-mono">
-                    <span class="detail-price" id="detail-price">$148.50</span>
-                    <span class="detail-24h up font-bold" id="detail-24h">+5.10%</span>
+                    <span class="detail-price" id="detail-price">—</span>
+                    <span class="detail-24h font-bold" id="detail-24h"></span>
                   </div>
                 </div>
               </div>
@@ -277,11 +278,11 @@
               <div class="detail-card">
                 <div class="detail-card-head">
                   <span class="card-caption">Composite Alpha Score</span>
-                  <span class="score-fraction font-mono" id="detail-score-fraction">8.95 / 10.0</span>
+                  <span class="score-fraction font-mono" id="detail-score-fraction">—</span>
                 </div>
                 <div class="meter-wrapper">
                   <div class="meter-track">
-                    <div class="meter-fill" id="detail-meter-fill" style="width: 89.5%;"></div>
+                    <div class="meter-fill" id="detail-meter-fill" style="width: 0%;"></div>
                     <div class="meter-tick tick-25" title="Benchmark 2.5"></div>
                     <div class="meter-tick tick-50" title="Benchmark 5.0"></div>
                     <div class="meter-tick tick-75" title="Benchmark 7.5"></div>
@@ -295,7 +296,7 @@
                   </div>
                 </div>
                 <div class="meter-interpretation font-mono" id="detail-interpretation">
-                  <span class="status-dot-sm up"></span> Top 5% Decile · Exceptional Momentum & Liquidity
+                  Select a coin
                 </div>
               </div>
 
@@ -308,15 +309,15 @@
                 <div class="factor-breakdown-list font-mono">
                   <div class="factor-row">
                     <div class="factor-label-col">
-                      <span class="factor-name">24H Return Z-Score</span>
+                      <span class="factor-name" id="factor-name-24h">24H Return Z-Score</span>
                       <span class="factor-weight-pill">30% w</span>
                     </div>
                     <div class="factor-bar-col">
                       <div class="bidirectional-track" title="Z-Score relative to universe mean (0)">
                         <div class="bidirectional-zero-line"></div>
-                        <div class="bidirectional-fill up" id="factor-bar-24h" style="left: 50%; width: 38%;"></div>
+                        <div class="bidirectional-fill up" id="factor-bar-24h" style="left: 50%; width: 0%;"></div>
                       </div>
-                      <span class="factor-val" id="factor-val-24h">+1.82 &sigma;</span>
+                      <span class="factor-val" id="factor-val-24h">—</span>
                     </div>
                   </div>
 
@@ -328,9 +329,9 @@
                     <div class="factor-bar-col">
                       <div class="bidirectional-track" title="Z-Score relative to universe mean (0)">
                         <div class="bidirectional-zero-line"></div>
-                        <div class="bidirectional-fill up" id="factor-bar-7d" style="left: 50%; width: 45%;"></div>
+                        <div class="bidirectional-fill up" id="factor-bar-7d" style="left: 50%; width: 0%;"></div>
                       </div>
-                      <span class="factor-val" id="factor-val-7d">+2.45 &sigma;</span>
+                      <span class="factor-val" id="factor-val-7d">—</span>
                     </div>
                   </div>
 
@@ -342,9 +343,9 @@
                     <div class="factor-bar-col">
                       <div class="bidirectional-track" title="Z-Score relative to universe mean (0)">
                         <div class="bidirectional-zero-line"></div>
-                        <div class="bidirectional-fill up" id="factor-bar-vol" style="left: 50%; width: 26%;"></div>
+                        <div class="bidirectional-fill up" id="factor-bar-vol" style="left: 50%; width: 0%;"></div>
                       </div>
-                      <span class="factor-val" id="factor-val-vol">+1.24 &sigma;</span>
+                      <span class="factor-val" id="factor-val-vol">—</span>
                     </div>
                   </div>
                 </div>
@@ -357,20 +358,20 @@
                 </div>
                 <div class="risk-meta-grid font-mono">
                   <div class="risk-cell">
-                    <span class="risk-k">Parkinson &sigma;:</span>
-                    <span class="risk-v" id="detail-parkinson-val">1.21%</span>
+                    <span class="risk-k" title="Parkinson estimate from the 24h high and low">24h-range &sigma;:</span>
+                    <span class="risk-v" id="detail-parkinson-val">—</span>
                   </div>
                   <div class="risk-cell">
                     <span class="risk-k">Regime:</span>
-                    <span class="risk-v regime-pill compression" id="detail-regime-pill">COMPRESSION</span>
+                    <span class="risk-v regime-pill" id="detail-regime-pill">—</span>
                   </div>
                   <div class="risk-cell">
                     <span class="risk-k">Turnover:</span>
-                    <span class="risk-v" id="detail-turnover-val">6.91%</span>
+                    <span class="risk-v" id="detail-turnover-val">—</span>
                   </div>
                   <div class="risk-cell">
-                    <span class="risk-k">Slippage Tier:</span>
-                    <span class="risk-v tier-pill minimal" id="detail-slippage-pill">MINIMAL</span>
+                    <span class="risk-k">Turnover tier:</span>
+                    <span class="risk-v tier-pill" id="detail-slippage-pill">—</span>
                   </div>
                 </div>
               </div>
@@ -379,7 +380,7 @@
               <div class="detail-action-container">
                 <button class="action-btn-primary btn-full-width" id="btn-ask-anna-selected">
                   <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                  <span>Ask Anna AI why <span id="detail-action-symbol">SOL</span> ranks #1</span>
+                  <span>Ask Anna AI why <span id="detail-action-symbol">—</span> ranks <span id="detail-action-rank">—</span> (optional)</span>
                 </button>
               </div>
             </aside>
@@ -413,9 +414,9 @@
                   <th style="width: 160px;">Asset</th>
                   <th class="th-num" style="width: 110px;">Spot Price</th>
                   <th style="width: 250px;">24H Price Channel (Low – High)</th>
-                  <th class="th-num" style="width: 140px;">Parkinson &sigma;</th>
+                  <th class="th-num" style="width: 140px;" title="Parkinson estimator over the last 14 daily candles">Parkinson &sigma; (14d)</th>
                   <th style="width: 150px;">Regime</th>
-                  <th>Execution Advisory</th>
+                  <th>Typical Daily Range</th>
                 </tr>
               </thead>
               <tbody id="volatility-tbody">
@@ -423,6 +424,7 @@
               </tbody>
             </table>
           </div>
+          <div class="source-note font-mono" id="volatility-source"></div>
         </div>
       </section>
 
@@ -430,7 +432,7 @@
       <section class="terminal-panel" id="tab-liquidity">
         <div class="panel-glass-surface">
           <div class="panel-headline-row">
-            <h2 class="panel-heading font-mono">TURNOVER VELOCITY & SLIPPAGE DEPTH</h2>
+            <h2 class="panel-heading font-mono">TURNOVER: 24H VOLUME vs MARKET CAP</h2>
             <button class="action-btn-primary" id="btn-refresh-liquidity">
               <span class="btn-spinner hidden" id="liquidity-spinner"></span>
               <span>REFRESH</span>
@@ -446,8 +448,8 @@
                   <th style="text-align: right;">Market Cap</th>
                   <th style="text-align: right;">24H Volume</th>
                   <th style="text-align: right;">Turnover</th>
-                  <th>Risk Tier</th>
-                  <th>Advisory</th>
+                  <th>Tier</th>
+                  <th>Meaning</th>
                 </tr>
               </thead>
               <tbody id="liquidity-tbody">
@@ -455,6 +457,7 @@
               </tbody>
             </table>
           </div>
+          <div class="source-note font-mono" id="liquidity-source"></div>
         </div>
       </section>
 
@@ -463,7 +466,7 @@
         <div class="panel-glass-surface">
           <div class="panel-headline-row">
             <div>
-              <h2 class="panel-heading font-mono">INSTITUTIONAL QUANTITATIVE ASSET DIAGNOSTIC</h2>
+              <h2 class="panel-heading font-mono">ASSET DIAGNOSTIC</h2>
             </div>
             <div class="asset-search-wrap">
               <div class="search-input-group">
@@ -485,12 +488,11 @@
               <div class="controls-separator" role="separator" aria-orientation="vertical"></div>
               <div class="benchmark-overlay-group">
                 <label for="kyle-order-size-select" class="benchmark-label font-mono">Order Size:</label>
-                <select id="kyle-order-size-select" class="hud-select font-mono" title="Kyle's Lambda Simulated Order Size">
-                  <option value="10000">$10,000</option>
-                  <option value="50000" selected>$50,000</option>
+                <select id="kyle-order-size-select" class="hud-select font-mono" title="Order size to highlight in the order-book impact table">
+                  <option value="5000">$5,000</option>
+                  <option value="25000" selected>$25,000</option>
                   <option value="100000">$100,000</option>
                   <option value="500000">$500,000</option>
-                  <option value="1000000">$1,000,000</option>
                 </select>
               </div>
             </div>
@@ -510,6 +512,7 @@
                 <div id="quant-risk-grid" class="risk-matrix-container"></div>
               </div>
             </div>
+            <div class="source-note font-mono" id="inspector-source"></div>
           </div>
         </div>
       </section>
@@ -529,6 +532,7 @@
           <div class="correlation-matrix-wrapper" id="correlation-matrix-container">
             <!-- Dynamically populated by renderCorrelationHeatmap -->
           </div>
+          <div class="source-note font-mono" id="correlation-source"></div>
         </div>
       </section>
 
@@ -536,10 +540,10 @@
       <section class="terminal-panel" id="tab-risk-parity">
         <div class="panel-glass-surface">
           <div class="panel-headline-row">
-            <h2 class="panel-heading font-mono">PORTFOLIO RISK PARITY & PERPETUAL CARRY SCANNER</h2>
+            <h2 class="panel-heading font-mono">RISK PARITY &amp; PERPETUAL FUNDING</h2>
             <div class="header-action-group">
               <button class="action-btn-primary" id="btn-refresh-risk-parity">
-                <span>RECALCULATE ALL</span>
+                <span>REFRESH</span>
               </button>
             </div>
           </div>
@@ -548,43 +552,44 @@
             <!-- Left: Funding Rate & Basis Arbitrage Scanner -->
             <div class="funding-scanner-card">
               <div class="card-inner-headline">
-                <span class="font-mono font-bold">PERPETUAL FUNDING RATE &amp; BASIS YIELD SCANNER</span>
-                <span class="last-updated-text font-mono">8H Snapshot</span>
+                <span class="font-mono font-bold">PERPETUAL FUNDING · HYPERLIQUID</span>
+                <span class="last-updated-text font-mono">Hourly rate, shown per 8h</span>
               </div>
               <div class="funding-table-wrapper" id="funding-table-container">
                 <!-- Dynamically populated by renderFundingTable -->
               </div>
+              <div class="source-note font-mono" id="funding-source"></div>
             </div>
 
             <!-- Right: Risk Parity Weights & Anna Autonomous Dispatch -->
             <div class="risk-parity-sidebar">
               <div class="erc-allocator-card">
                 <div class="card-inner-headline">
-                  <span class="font-mono font-bold">EQUAL RISK CONTRIBUTION (ERC) ALLOCATION</span>
-                  <span class="compliance-tag font-mono">100% Vol-Neutral</span>
+                  <span class="font-mono font-bold">INVERSE-VOLATILITY WEIGHTS</span>
+                  <span class="compliance-tag font-mono" id="rp-lookback">—</span>
                 </div>
                 <div id="risk-parity-weights-container" class="erc-weights-container">
                   <!-- Dynamically populated by renderRiskParityWeights -->
                 </div>
                 <div class="portfolio-var-box font-mono" id="portfolio-var-stat">
-                  <span>95% Parametric VaR (1D):</span>
-                  <span class="var-val font-bold" id="portfolio-var-val">Loading...</span>
+                  <span>1-day 95% VaR:</span>
+                  <span class="var-val font-bold" id="portfolio-var-val">—</span>
                 </div>
+                <div class="source-note font-mono" id="rp-source"></div>
               </div>
 
               <div class="anna-dispatch-card">
                 <div class="card-inner-headline">
-                  <span class="font-mono font-bold">AUTONOMOUS ANNA OS DISPATCH</span>
-                  <span class="status-dot-sm live"></span>
+                  <span class="font-mono font-bold">ASK ANNA AI (OPTIONAL)</span>
                 </div>
-                <p class="dispatch-card-desc">Emits long/short rankings, volatility regimes, and risk-parity rebalances to the active Anna session.</p>
+                <p class="dispatch-card-desc">Anna's language model can explain these numbers. Everything on this tab is computed without it.</p>
                 <div class="dispatch-action-row">
                   <button class="action-btn-primary dispatch-btn" id="btn-dispatch-anna">
                     <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                    <span>Generate Risk Parity AI Brief</span>
+                    <span>Explain with Anna AI</span>
                   </button>
                 </div>
-                <div id="dispatch-status-note" class="dispatch-telemetry-note font-mono">Ready to emit structured brief to host session.</div>
+                <div id="dispatch-status-note" class="dispatch-telemetry-note font-mono">Sends only the numbers shown on this tab.</div>
               </div>
             </div>
           </div>
@@ -601,13 +606,11 @@
             <div class="header-action-group">
               <div class="benchmark-overlay-group">
                 <label for="select-coint-pair" class="benchmark-label font-mono">Pair:</label>
-                <select id="select-coint-pair" class="hud-select font-mono" title="Select Cointegrated Pair">
-                  <option value="SOL/ETH" selected>SOL/ETH (L1 Competition)</option>
-                  <option value="AVAX/SOL">AVAX/SOL (Alt-L1 Layer)</option>
-                  <option value="NEAR/SUI">NEAR/SUI (Parallel Execution)</option>
-                  <option value="BTC/ETH">BTC/ETH (Macro SOV vs Smart Contract)</option>
-                  <option value="DOGE/SHIB">DOGE/SHIB (Meme Basis)</option>
-                  <option value="LINK/ETH">LINK/ETH (Oracle Infra)</option>
+                <select id="select-coint-pair" class="hud-select font-mono" title="Pair to test for cointegration">
+                  <option value="SOL/ETH" selected>SOL/ETH</option>
+                  <option value="BTC/ETH">BTC/ETH</option>
+                  <option value="LINK/ETH">LINK/ETH</option>
+                  <option value="AVAX/SOL">AVAX/SOL</option>
                 </select>
               </div>
             </div>
@@ -618,15 +621,16 @@
             <div class="pairs-chart-card">
               <div class="card-inner-headline">
                 <span class="font-mono font-bold" id="pairs-chart-title">SPREAD Z-SCORE &plusmn;2&sigma; EQUILIBRIUM CHANNEL</span>
-                <span class="compliance-tag font-mono" id="pairs-stationarity-tag">ADF: Stationary (p=0.018)</span>
+                <span class="compliance-tag font-mono" id="pairs-stationarity-tag">ADF: —</span>
               </div>
               <div class="pairs-chart-container" id="pairs-spread-chart">
                 <!-- SVG dynamically populated by renderSpreadChartSVG -->
               </div>
+              <div class="source-note font-mono" id="pairs-source"></div>
               <div class="pairs-chart-footer font-mono">
-                <div class="stat-pill"><span class="pill-k">Lookback:</span> <span class="pill-v">30 Periods</span></div>
-                <div class="stat-pill"><span class="pill-k">Confidence:</span> <span class="pill-v">95% (&plusmn;2.0&sigma;)</span></div>
-                <div class="stat-pill"><span class="pill-k">Mean Reversion:</span> <span class="pill-v" id="pairs-decay-rate">O-U Decay 0.165/period</span></div>
+                <div class="stat-pill"><span class="pill-k">Lookback:</span> <span class="pill-v" id="pairs-lookback">—</span></div>
+                <div class="stat-pill"><span class="pill-k">Entry rule:</span> <span class="pill-v">|z| &ge; 2 and ADF at 5%</span></div>
+                <div class="stat-pill"><span class="pill-k">Mean Reversion:</span> <span class="pill-v" id="pairs-decay-rate">—</span></div>
               </div>
             </div>
 
@@ -635,27 +639,37 @@
               <div class="stat-arb-telemetry-card">
                 <div class="card-inner-headline">
                   <span class="font-mono font-bold">PAIR TELEMETRY &amp; POSITION SIZING</span>
-                  <span class="badge-status-pill font-mono" id="pair-signal-badge">SHORT SPREAD</span>
+                  <span class="badge-status-pill font-mono" id="pair-signal-badge">—</span>
                 </div>
                 <div class="pair-metrics-grid font-mono">
-                  <div class="metric-row"><span class="mk">Hedge Ratio (&beta;):</span> <span class="mv font-bold" id="pair-beta-val">0.0520</span></div>
-                  <div class="metric-row"><span class="mk">Current Spread Z:</span> <span class="mv font-bold" id="pair-zscore-val">+1.84&sigma;</span></div>
-                  <div class="metric-row"><span class="mk">Half-Life (t&frac12;):</span> <span class="mv font-bold" id="pair-halflife-val">4.2 Days</span></div>
-                  <div class="metric-row"><span class="mk">Stationary P-Val:</span> <span class="mv" id="pair-pval-val">0.018</span></div>
+                  <div class="metric-row"><span class="mk">Hedge Ratio (&beta;):</span> <span class="mv font-bold" id="pair-beta-val">—</span></div>
+                  <div class="metric-row"><span class="mk">Current Spread Z:</span> <span class="mv font-bold" id="pair-zscore-val">—</span></div>
+                  <div class="metric-row"><span class="mk">Half-Life (t&frac12;):</span> <span class="mv font-bold" id="pair-halflife-val">—</span></div>
+                  <div class="metric-row"><span class="mk">ADF t-stat:</span> <span class="mv" id="pair-pval-val">—</span></div>
                 </div>
 
                 <div class="pair-sizing-box font-mono">
-                  <div class="sizing-headline">Recommended 10K Capital Allocation:</div>
-                  <div class="sizing-leg leg-a" id="pair-leg-a">Sell $5,000 SOL</div>
-                  <div class="sizing-leg leg-b" id="pair-leg-b">Buy $5,000 ETH (&times;0.0520)</div>
+                  <div class="sizing-headline">Example legs, $10,000 gross:</div>
+                  <div class="sizing-leg" id="pair-leg-a">—</div>
+                  <div class="sizing-leg" id="pair-leg-b"></div>
                 </div>
 
                 <button class="action-btn-primary dispatch-btn" id="btn-dispatch-stat-arb">
                   <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                  <span>Analyze Pair Strategy with Anna AI</span>
+                  <span>Explain with Anna AI (optional)</span>
                 </button>
               </div>
             </div>
+          </div>
+
+          <!-- Pair scan: every pair of the 8 largest perp-listed coins -->
+          <div class="pairs-scan-card">
+            <div class="card-inner-headline">
+              <span class="font-mono font-bold">PAIR SCAN · 8 LARGEST PERP-LISTED COINS, EVERY PAIR</span>
+              <span class="last-updated-text font-mono">Click a row to test it</span>
+            </div>
+            <div id="pairs-scan-container" class="pairs-scan-container"></div>
+            <div class="source-note font-mono" id="pairs-scan-source"></div>
           </div>
         </div>
       </section>
@@ -665,26 +679,26 @@
         <div class="panel-glass-surface">
           <div class="panel-headline-row">
             <div>
-              <h2 class="panel-heading font-mono">INSTITUTIONAL AI ALPHA COPILOT</h2>
-              <p class="panel-subheading">Hedge fund intelligence &amp; quantitative market synthesis powered by Anna AI OS LLM.</p>
+              <h2 class="panel-heading font-mono">AI COMMENTARY (OPTIONAL)</h2>
+              <p class="panel-subheading">Anna's language model explains the numbers this app computed. Nothing runs until you ask, and every other tab works without it.</p>
             </div>
             <div class="header-action-group">
               <button class="action-btn-primary" id="btn-run-ai-copilot">
                 <span class="btn-spinner" id="ai-copilot-spinner" style="display: none;"></span>
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-                <span>Run AI Alpha Synthesis</span>
+                <span>Ask Anna AI</span>
               </button>
             </div>
           </div>
 
           <!-- Quick Query Presets -->
           <div class="preset-section">
-            <span class="preset-label font-mono">Intelligence Presets:</span>
+            <span class="preset-label font-mono">Presets:</span>
             <div class="preset-chips-wrap">
-              <button type="button" class="preset-chip active ai-query-chip" data-prompt="Generate comprehensive macro market intelligence brief with top factor outliers and liquidity regimes.">Macro Market Brief</button>
-              <button type="button" class="preset-chip ai-query-chip" data-prompt="Analyze SOL vs ETH cross-sectional momentum, Parkinson volatility spread, and factor divergence.">SOL vs ETH Divergence</button>
-              <button type="button" class="preset-chip ai-query-chip" data-prompt="Identify risk-adjusted statistical arbitrage pairs and mean-reversion trade setups.">Stat-Arb Trade Setup</button>
-              <button type="button" class="preset-chip ai-query-chip" data-prompt="Evaluate 8h perpetual funding rates and short squeeze probabilities across top volume assets.">Perp Funding &amp; Squeeze</button>
+              <button type="button" class="preset-chip active ai-query-chip" data-prompt="Summarise the market from the loaded data: breadth, the top Alpha Score coins, and any crowded funding.">Market Summary</button>
+              <button type="button" class="preset-chip ai-query-chip" data-prompt="Compare SOL and ETH on 24h and 7d returns, volume and volatility, using the loaded data.">SOL vs ETH</button>
+              <button type="button" class="preset-chip ai-query-chip" data-prompt="Explain the last pair test: is the spread cointegrated, and does it support a mean-reversion trade?">Pair Test</button>
+              <button type="button" class="preset-chip ai-query-chip" data-prompt="Explain the Hyperliquid funding flags: which coins have crowded longs or shorts, and what that implies.">Funding Flags</button>
             </div>
           </div>
 
@@ -692,10 +706,10 @@
           <div class="form-grid" style="margin-bottom: 16px;">
             <div class="form-field">
               <div class="label-row font-mono">
-                <label class="field-label" for="input-ai-terminal-prompt">QUANTITATIVE PROMPT / INQUIRY</label>
-                <span class="char-count font-mono" id="ai-active-asset-label">Target Context: LIVE SCREENER UNIVERSE</span>
+                <label class="field-label" for="input-ai-terminal-prompt">QUESTION</label>
+                <span class="char-count font-mono" id="ai-active-asset-label">Context: loaded screens</span>
               </div>
-              <textarea id="input-ai-terminal-prompt" class="hud-textarea font-mono" rows="3" placeholder="Enter market question (e.g. 'Analyze top 5 momentum assets under high Parkinson volatility regimes and recommend risk parity allocation...')" spellcheck="false">Generate comprehensive macro market intelligence brief with top factor outliers and liquidity regimes.</textarea>
+              <textarea id="input-ai-terminal-prompt" class="hud-textarea font-mono" rows="3" placeholder="Ask about the numbers on the other tabs (e.g. 'Why is HYPE ranked first?')" spellcheck="false">Summarise the market from the loaded data: breadth, the top Alpha Score coins, and any crowded funding.</textarea>
             </div>
           </div>
 
@@ -704,17 +718,17 @@
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; margin-bottom: 12px;">
               <div style="display: flex; align-items: center; gap: 8px;">
                 <span class="status-marker font-mono" style="color: var(--quant-blue, #3b82f6);">●</span>
-                <span class="font-mono font-bold" style="font-size: 12px; letter-spacing: 0.05em; color: #e8eaed;">AI ALPHA REASONING SYNTHESIS</span>
-                <span class="compliance-tag font-mono" id="ai-source-badge" style="background: rgba(59, 130, 246, 0.12); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);">Anna Host LLM</span>
+                <span class="font-mono font-bold" style="font-size: 12px; letter-spacing: 0.05em; color: #e8eaed;">AI COMMENTARY</span>
+                <span class="compliance-tag font-mono" id="ai-source-badge" style="background: rgba(59, 130, 246, 0.12); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);">Not run</span>
               </div>
               <button class="action-btn-ghost font-mono" id="btn-dispatch-ai-chat" style="font-size: 11px; padding: 4px 10px;">
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                <span>Export to Anna Chat</span>
+                <span>Send to Anna Chat</span>
               </button>
             </div>
 
             <div id="ai-terminal-response-body" class="font-mono" style="font-size: 12px; line-height: 1.6; color: #c9cdd4; white-space: pre-wrap;">
-Click "Run AI Alpha Synthesis" or select an intelligence preset above to generate real-time quantitative reasoning powered by Anna AI OS.
+Optional. Pick a preset or type a question, then press Ask Anna AI. The model only sees the numbers this app has loaded, and it is not investment advice.
             </div>
           </div>
         </div>
@@ -724,18 +738,18 @@ Click "Run AI Alpha Synthesis" or select an intelligence preset above to generat
     <!-- Terminal Footer -->
     <footer class="terminal-footer">
       <div class="footer-left">
-        <span class="compliance-tag font-mono">Data: CMC Enterprise Feed</span>
+        <span class="compliance-tag font-mono">Data: CoinGecko · Hyperliquid (public APIs)</span>
         <span class="bullet">&bull;</span>
         <span class="footer-text font-mono">Model: Parkinson Range Volatility &middot; Cross-Sectional Alpha</span>
         <span class="bullet">&bull;</span>
         <span class="footer-text font-mono" id="footer-feed-mode">Feed: Connecting</span>
         <span class="bullet">&bull;</span>
-        <button class="footer-dispatch-btn font-mono" id="btn-footer-dispatch" title="Dispatch Brief to Anna"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> Brief Anna</button>
+        <button class="footer-dispatch-btn font-mono" id="btn-footer-dispatch" title="Ask Anna AI about risk parity &amp; funding (optional)"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> Ask AI</button>
       </div>
       <div class="footer-right">
         <span class="footer-telemetry font-mono">
           <span class="status-dot-sm live"></span>
-          <span id="footer-telemetry-text">Executa v1.0.17</span>
+          <span id="footer-telemetry-text">v1.2.0</span>
         </span>
       </div>
     </footer>
@@ -753,7 +767,7 @@ Click "Run AI Alpha Synthesis" or select an intelligence preset above to generat
       </div>
 
       <p class="modal-desc">
-        Select an audited quantitative strategy preset or dynamically tune factor weights. Total weights must sum to exactly 100%.
+        Pick a preset or set your own weights. They must add up to 100%.
       </p>
 
       <!-- Presets Selector -->
@@ -830,18 +844,18 @@ Click "Run AI Alpha Synthesis" or select an intelligence preset above to generat
 
       <div class="methodology-body">
         <p class="methodology-p">
-          The <strong>Alpha Score (0.0 to 10.0)</strong> is an institutional cross-sectional metric that standardizes and combines short-term return velocity, medium-term momentum persistence, and trading liquidity.
+          The <strong>Alpha Score (0.0 to 10.0)</strong> ranks each coin against the other coins that pass your filters. It combines the 24h return, the 7d return and log 24h volume, each turned into a z-score across those coins. In beta-neutral mode the 24h return is replaced by 24h return &minus; &beta; &times; BTC's 24h return, with &beta; from 60 days of daily returns. Prices and volumes come from CoinGecko.
         </p>
 
         <div class="formula-box font-mono">
-          $$\text{Alpha Score} = \text{Scale}_{0-10}\left( w_{24} \cdot Z_{24H} + w_{7D} \cdot Z_{7D} + w_{\text{vol}} \cdot Z_{\ln(\text{vol})} \right)$$
+          score = clamp(2 &times; (w<sub>24</sub>&middot;Z<sub>24h</sub> + w<sub>7d</sub>&middot;Z<sub>7d</sub> + w<sub>vol</sub>&middot;Z<sub>ln vol</sub> + 2.5), 0.5, 9.95)<br>5.0 = the average coin
         </div>
 
         <div class="scale-table font-mono">
-          <div class="scale-row header"><span class="col-range">Range</span><span class="col-tier">Regime Tier</span><span class="col-action">Trading Interpretation</span></div>
-          <div class="scale-row"><span class="col-range up">&gt; 7.50</span><span class="col-tier up font-bold">Strong Momentum</span><span>High relative strength with liquidity backing; breakout candidates.</span></div>
-          <div class="scale-row"><span class="col-range">5.00 – 7.50</span><span class="col-tier font-bold">Directional Equilibrium</span><span>Healthy trend continuation; standard tracking position.</span></div>
-          <div class="scale-row"><span class="col-range down">&lt; 5.00</span><span class="col-tier down font-bold">Lagging / Compression</span><span>Underperforming the broad market peer group; wait for signal confirmation.</span></div>
+          <div class="scale-row header"><span class="col-range">Range</span><span class="col-tier">Reading</span><span class="col-action">What it means</span></div>
+          <div class="scale-row"><span class="col-range up">&gt; 7.50</span><span class="col-tier up font-bold">Well above average</span><span>Strong recent returns and volume compared with the other coins on screen.</span></div>
+          <div class="scale-row"><span class="col-range">5.00 – 7.50</span><span class="col-tier font-bold">Above average</span><span>Better than the typical coin on screen.</span></div>
+          <div class="scale-row"><span class="col-range down">&lt; 5.00</span><span class="col-tier down font-bold">Below average</span><span>Weaker than the typical coin on screen. A score says nothing about the future.</span></div>
         </div>
       </div>
 
@@ -851,13 +865,13 @@ Click "Run AI Alpha Synthesis" or select an intelligence preset above to generat
     </div>
   </div>
 
-  <!-- Bloomberg Terminal Shortcuts Modal -->
+  <!-- Keyboard Shortcuts Modal -->
   <div class="modal-backdrop hidden" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
     <div class="modal-card shortcuts-modal-card">
       <div class="modal-header">
         <div class="modal-title-group">
           <span class="modal-icon">⌨</span>
-          <h3 class="modal-title" id="shortcuts-modal-title">Bloomberg Terminal Hotkeys</h3>
+          <h3 class="modal-title" id="shortcuts-modal-title">Keyboard Shortcuts</h3>
         </div>
         <button class="modal-close-btn" id="btn-close-shortcuts-modal" aria-label="Close shortcuts modal">&times;</button>
       </div>
@@ -870,6 +884,9 @@ Click "Run AI Alpha Synthesis" or select an intelligence preset above to generat
           <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">3</kbd></span><span class="shortcut-desc">Liquidity Risk Screener</span></div>
           <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">4</kbd></span><span class="shortcut-desc">Quantitative Asset Inspector</span></div>
           <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">5</kbd></span><span class="shortcut-desc">Correlation &amp; Beta Matrix</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">6</kbd></span><span class="shortcut-desc">Risk Parity &amp; Funding</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">7</kbd></span><span class="shortcut-desc">Pair Tests</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">8</kbd></span><span class="shortcut-desc">AI Commentary (optional)</span></div>
         </div>
 
         <div class="shortcut-group">
@@ -877,9 +894,9 @@ Click "Run AI Alpha Synthesis" or select an intelligence preset above to generat
           <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">j</kbd> / <kbd class="kbd-badge">↓</kbd></span><span class="shortcut-desc">Select Next Asset</span></div>
           <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">k</kbd> / <kbd class="kbd-badge">↑</kbd></span><span class="shortcut-desc">Select Previous Asset</span></div>
           <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">/</kbd></span><span class="shortcut-desc">Focus Search Input</span></div>
-          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">Space</kbd> / <kbd class="kbd-badge">&gt;</kbd></span><span class="shortcut-desc">Bloomberg Command Palette</span></div>
-          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">,</kbd></span><span class="shortcut-desc">Settings &amp; API Key Vault</span></div>
-          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">r</kbd></span><span class="shortcut-desc">Recalculate Alpha Scores</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">Space</kbd> / <kbd class="kbd-badge">&gt;</kbd></span><span class="shortcut-desc">Command Palette</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">,</kbd></span><span class="shortcut-desc">Data Sources &amp; Settings</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">r</kbd></span><span class="shortcut-desc">Refresh Market Data</span></div>
           <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">?</kbd></span><span class="shortcut-desc">Open Keyboard Shortcuts</span></div>
           <div class="shortcut-row"><span class="shortcut-keys"><kbd class="kbd-badge">Esc</kbd></span><span class="shortcut-desc">Close Modals / Deselect</span></div>
         </div>
@@ -891,7 +908,7 @@ Click "Run AI Alpha Synthesis" or select an intelligence preset above to generat
     </div>
   </div>
 
-  <!-- Bloomberg-Style Command Palette Modal -->
+  <!-- Command Palette Modal -->
   <div class="modal-backdrop hidden" id="command-palette-modal" role="dialog" aria-modal="true" aria-labelledby="cmd-palette-title">
     <div class="modal-card command-palette-card">
       <div class="command-palette-header">
@@ -910,32 +927,36 @@ Click "Run AI Alpha Synthesis" or select an intelligence preset above to generat
     </div>
   </div>
 
-  <!-- Settings & API Key Vault Modal -->
+  <!-- Data Sources & Settings Modal -->
   <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
     <div class="modal-card settings-modal-card">
       <div class="modal-header">
         <div class="modal-title-group">
-          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <h3 class="modal-title" id="settings-modal-title">Terminal Settings &amp; API Key Vault</h3>
+          <span class="modal-icon">ⓘ</span>
+          <h3 class="modal-title" id="settings-modal-title">Data Sources &amp; Settings</h3>
         </div>
-        <button class="modal-close-btn" id="btn-close-settings-modal" aria-label="Close settings modal">&times;</button>
+        <button class="modal-close-btn" id="btn-close-settings-modal" aria-label="Close data sources">&times;</button>
       </div>
 
       <div class="settings-body font-mono">
         <div class="settings-section">
-          <label class="settings-label" for="input-cmc-api-key">CoinMarketCap Pro API Key</label>
-          <p class="settings-help">Stored locally in browser sandbox. Never committed, transmitted in telemetry, or written to disk.</p>
-          <div class="api-key-input-row">
-            <input type="password" id="input-cmc-api-key" class="hud-input font-mono" placeholder="Paste CMC Pro API Key..." />
-            <button class="action-btn-secondary" id="btn-toggle-key-visibility">Show</button>
-          </div>
-          <div class="settings-status-note" id="api-key-status-note">Operating Mode: Local Executa Engine</div>
+          <div class="settings-label">Where the numbers come from</div>
+          <ul class="settings-list">
+            <li><strong>CoinGecko</strong> public API: prices, market cap, 24h volume, 24h high/low, 7-day sparkline, global market cap and BTC dominance.</li>
+            <li><strong>Hyperliquid</strong> public API: daily candles, hourly funding, open interest and the live order book.</li>
+          </ul>
+          <p class="settings-help">No API key or account is needed. The cmc-screener tool fetches the data on your machine and computes every statistic locally (Parkinson volatility, OLS betas, correlations, Engle-Granger tests, VaR, order-book impact). Responses are cached for 5 seconds to 1 hour depending on the data, so switching tabs doesn't refetch.</p>
+          <p class="settings-help">The AI tab is optional and only runs when you ask. Nothing here is investment advice.</p>
+        </div>
+        <div class="settings-section">
+          <div class="settings-label">Saved on this device</div>
+          <p class="settings-help">Your Alpha Score weights, last tab and last inspected coin.</p>
         </div>
       </div>
 
       <div class="modal-footer">
-        <button class="action-btn-secondary" id="btn-clear-api-key">Clear</button>
-        <button class="action-btn-primary" id="btn-save-api-key">Save Settings</button>
+        <button class="action-btn-secondary" id="btn-clear-local-state">Clear Saved Settings</button>
+        <button class="action-btn-primary" id="btn-close-settings-ok">Done</button>
       </div>
     </div>
   </div>

@@ -3258,3 +3258,139 @@ body.density-compact .filter-strip {
 
 
 
+
+/* ---------------------------------------------------------------------------
+   v1.2.0: data states, source notes, pair scan
+   --------------------------------------------------------------------------- */
+.text-muted { color: var(--muted-foreground); }
+
+.data-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 18px 14px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+.data-state-loading .data-state-text::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border: 2px solid var(--quant-blue-border);
+  border-top-color: var(--quant-blue);
+  border-radius: 50%;
+  animation: data-state-spin 0.8s linear infinite;
+}
+@keyframes data-state-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .data-state-loading .data-state-text::before { animation: none; }
+}
+.data-state-error { color: var(--quant-red); }
+.data-state-error .data-retry { color: var(--foreground); }
+.state-row td { padding: 0 !important; }
+
+.source-note {
+  min-height: 14px;
+  padding: 6px 2px 0;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+.badge-status-pill.not-cointegrated {
+  background: var(--muted);
+  color: var(--muted-foreground);
+  border: 1px solid var(--border-medium);
+}
+
+.pairs-scan-card {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+.pairs-scan-container { overflow-x: auto; }
+.pairs-scan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.pairs-scan-table th,
+.pairs-scan-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+.pairs-scan-table th { color: var(--muted-foreground); font-weight: 600; }
+.pairs-scan-table tbody tr { cursor: pointer; }
+.pairs-scan-table tbody tr:hover,
+.pairs-scan-table tbody tr:focus { background: var(--card-hover); outline: none; }
+
+.slippage-table tr.row-selected { background: rgba(59, 130, 246, 0.12); }
+
+.hero-perp {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.settings-list {
+  margin: 6px 0 10px 16px;
+  padding: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--secondary-foreground);
+}
+
+.terminal-toast.error { border-color: var(--quant-red-border); }
+.terminal-toast.error .toast-icon { color: var(--quant-red); }
+
+#host-status[data-mode="error"] .status-marker { color: var(--quant-red); }
+#host-status[data-mode="standalone"] .status-marker,
+#host-status[data-mode="connecting"] .status-marker { color: var(--quant-amber); }
+
+/* Toolbar buttons and connection tag (previously unstyled) */
+.terminal-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.terminal-tool-btn:hover { background: var(--card-hover); color: var(--foreground); border-color: var(--border-medium); }
+.terminal-tool-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.header-status-group { gap: 6px; }
+.terminal-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.terminal-status-tag .status-marker { font-size: 9px; color: var(--quant-green); }

@@ -3394,3 +3394,38 @@ body.density-compact .filter-strip {
   white-space: nowrap;
 }
 .terminal-status-tag .status-marker { font-size: 9px; color: var(--quant-green); }
+
+/* Below ~1300px the tabs and toolbar no longer fit on one row: put the tabs on their own row. */
+@media (max-width: 1300px) {
+  .terminal-header {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 6px 10px;
+  }
+  .terminal-header .nav-segment-bar {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .terminal-header .nav-segment-bar::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 480px) {
+  .header-status-group { flex-wrap: wrap; }
+}
+
+#host-status[data-mode="degraded"] .status-marker { color: var(--quant-amber); }
+.footer-telemetry[data-mode="degraded"] .status-dot-sm,
+.footer-telemetry[data-mode="connecting"] .status-dot-sm,
+.footer-telemetry[data-mode="standalone"] .status-dot-sm { background: var(--quant-amber); box-shadow: none; }
+.footer-telemetry[data-mode="error"] .status-dot-sm { background: var(--quant-red); box-shadow: none; }
+
+/* Default window (1020x740): give the screener table more room than the stacked inspector. */
+@media (max-width: 1024px) {
+  .inspector-detail-pane { max-height: 220px; }
+}
+@media (max-width: 1100px) {
+  .terminal-footer .footer-text:not(#footer-feed-mode),
+  .terminal-footer .footer-text:not(#footer-feed-mode) + .bullet { display: none; }
+}

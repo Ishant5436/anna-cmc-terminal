@@ -185,7 +185,7 @@ function updateConnectionTelemetry() {
     live: {
       host: "Live · " + latencyText,
       status: lastError ? `Connected. Last screen failed: ${lastError}` : `Connected (${latencyText} round trip)`,
-      feed: "Feed: live (CoinGecko, Hyperliquid)",
+      feed: lastError ? "Feed: last request failed (see panel)" : "Feed: live (CoinGecko, Hyperliquid)",
       footer: `v${APP_VERSION} · ${latencyText} round trip`,
     },
     standalone: {
@@ -210,7 +210,9 @@ function updateConnectionTelemetry() {
   if (diagHeartbeat) diagHeartbeat.textContent = heartbeatText;
   if (footerFeedMode) footerFeedMode.textContent = l.feed;
   if (footerTelemetry) footerTelemetry.textContent = l.footer;
-  document.getElementById("host-status")?.setAttribute("data-mode", mode);
+  const shownMode = mode === "live" && lastError ? "degraded" : mode;
+  document.getElementById("host-status")?.setAttribute("data-mode", shownMode);
+  document.querySelector(".footer-telemetry")?.setAttribute("data-mode", shownMode);
 }
 
 // Connect to the Anna App Runtime when running inside the host iframe.

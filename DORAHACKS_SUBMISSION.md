@@ -28,8 +28,8 @@ Conversational AI assistants without deterministic tool kernels are forced to ha
 ## 3. The Solution: CMC Alpha Terminal on Anna AI OS
 CMC Alpha Terminal transforms Anna AI OS into an institutional-grade quantitative trading workstation:
 1. **Multi-Factor Cross-Sectional Momentum:** Screens liquid crypto pairs using 24h/7d return vectors, volume weighting, and logarithmic market cap rank normalization.
-2. **Parkinson Realized Volatility Regimes:** Calculates intraday variance from high/low extremes to classify regimes into `COMPRESSION` (breakout watch), `TRENDING` (directional momentum), and `EXPANSION_VOLATILE` (turbulent risk).
-3. **Turnover & Liquidity Depth Analysis:** Evaluates 24h volume-to-market-cap velocity to classify execution slippage tiers (`< 2 bps` to `> 12 bps`).
+2. **Parkinson Realized Volatility Regimes:** Estimates daily volatility from the high/low range of the last 14 daily candles and labels each coin `COMPRESSION` (< 2.5%/day), `TRENDING` (≤ 5%/day) or `EXPANSION`.
+3. **Turnover & Order-Book Impact:** Classifies 24h volume ÷ market cap as `DEEP`, `LIQUID` or `THIN`, and walks the live Hyperliquid order book to price $5k–$500k market orders.
 4. **Market Breadth & Dominance Tracking:** Tracks live advance/decline breadth, Bitcoin dominance, and total aggregate market capitalization.
 5. **Direct Anna Chat Integration:** One-click transmission of quantitative alpha reports into the active conversational context (`anna.chat.write_message`) for multi-turn LLM reasoning.
 6. **Dual Form-Factor Interface:** Responsive glassmorphic UI supporting both desktop multi-pane views and compact mobile sidebars.

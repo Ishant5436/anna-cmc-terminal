@@ -91,7 +91,7 @@ NODE_PATH=$(npm root -g) node tests/e2e/run_e2e.mjs /tmp/cmc-shots
 Live stdio smoke test (hits the real APIs):
 
 ```bash
-python3 scripts/run_local_smoke.py
+uv run --no-project --with certifi python scripts/run_local_smoke.py
 ```
 
 Validate and run in the Anna dev shell:
@@ -106,8 +106,11 @@ anna-app dev
 
 ## Releasing
 
-1. Bump `version` in `app.json`, `executas/cmc-screener/executa.json` and
-   `executas/cmc-screener/market_data.py`.
+1. Bump the version in `app.json`, `executas/cmc-screener/executa.json`,
+   `executas/cmc-screener/market_data.py` (`VERSION`), `bundle/app.js` (`APP_VERSION`) and the
+   two `v1.2.0` labels in `bundle/index.html`. Then regenerate the store images with
+   `NODE_PATH=$(npm root -g) node tests/e2e/store_shots.mjs` and
+   `uv run --no-project --with pillow python scripts/generate_store_covers.py`.
 2. Push to `main`. The **Build Executa** workflow builds the four platform binaries, smoke-tests
    them against the live APIs, and attaches them to the `v<version>-binaries` release.
 3. Download those archives into `executas/cmc-screener/dist/`. The directory is gitignored, and

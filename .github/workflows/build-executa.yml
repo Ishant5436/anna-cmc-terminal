@@ -31,11 +31,11 @@ jobs:
             format: tar.gz
             bin_name: cmc-screener
           - platform: darwin-arm64
-            os: macos-14
+            os: macos-15
             format: tar.gz
             bin_name: cmc-screener
           - platform: darwin-x86_64
-            os: macos-14
+            os: macos-15-intel
             format: tar.gz
             bin_name: cmc-screener
           - platform: windows-x86_64
@@ -56,17 +56,8 @@ jobs:
         shell: bash
         run: echo "VERSION=$(uv run --no-project --python 3.12 python -c "import json;print(json.load(open('executas/cmc-screener/executa.json'))['version'])")" >> "$GITHUB_ENV"
 
-      - name: Build Executa Binary (darwin-x86_64)
-        if: matrix.platform == 'darwin-x86_64'
-        run: |
-          cd executas/cmc-screener
-          uv python install cpython-3.12-macos-x86_64-none
-          uv run --python cpython-3.12-macos-x86_64-none --with pyinstaller --with certifi pyinstaller --onefile --clean --collect-data certifi --name cmc-screener cmc_plugin.py
-          mkdir -p release_artifacts
-          tar -czvf release_artifacts/cmc-screener-${{ env.VERSION }}-${{ matrix.platform }}.tar.gz -C dist cmc-screener
-
-      - name: Build Executa Binary (darwin-arm64 and linux-x86_64)
-        if: runner.os != 'Windows' && matrix.platform != 'darwin-x86_64'
+      - name: Build Executa Binary (macOS and Linux)
+        if: runner.os != 'Windows'
         run: |
           cd executas/cmc-screener
           uv run --python 3.12 --with pyinstaller --with certifi pyinstaller --onefile --clean --collect-data certifi --name cmc-screener cmc_plugin.py
@@ -82,8 +73,6 @@ jobs:
           Compress-Archive -Path dist\cmc-screener.exe -DestinationPath release_artifacts\cmc-screener-${{ env.VERSION }}-${{ matrix.platform }}.zip
 
       - name: Smoke test the binary against the live APIs
-        # The x86_64 macOS binary is cross-built on an arm64 runner, so it is not run here.
-        if: matrix.platform != 'darwin-x86_64'
         shell: bash
         run: |
           cd executas/cmc-screener

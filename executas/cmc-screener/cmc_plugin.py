@@ -1,33 +1,35 @@
 #!/usr/bin/env python3
 """
-CMC Alpha Screener — Executa stdio tool plugin for Anna AI OS.
-Provides institutional quantitative crypto screening, Parkinson realized volatility
-regime detection, liquidity turnover grading, and market breadth metrics.
+CMC Alpha Screener: Executa stdio tool plugin for Anna AI OS.
 
-Protocol: JSON-RPC 2.0 over stdio
-Methods:  describe, invoke, health
+Crypto market screens computed locally from live public data (CoinGecko and
+Hyperliquid, no API key): momentum, volatility regimes, liquidity, breadth,
+perpetual funding, beta-neutral returns, risk parity with VaR, Engle-Granger
+pair tests and order-book depth. No AI is involved, and no value is invented:
+when data is unavailable, the call fails with a plain message.
+
+Protocol: JSON-RPC 2.0 over stdio. Methods: describe, invoke, health.
 """
 
 from __future__ import annotations
 
 import json
 import math
-import os
 import sys
-from typing import Any, Dict, List, Optional
-import httpx
+import time
+from itertools import combinations
+from typing import Any, Dict, List, Optional, Tuple
 
-from sample_data import SAMPLE_GLOBAL_METRICS, SAMPLE_LISTINGS
-
-CONST_PARKINSON_FACTOR = 0.36067376022224085  # 1.0 / (4.0 * ln(2))
-DEFAULT_BASE_URL = "https://pro-api.coinmarketcap.com"
+import quant
+from market_data import VERSION, DataUnavailable, MarketData
 
 MANIFEST: Dict[str, Any] = {
     "display_name": "CMC Alpha Screener",
-    "version": "1.1.1",
+    "version": VERSION,
     "description": (
-        "Institutional quantitative crypto intelligence, cross-sectional momentum screening, "
-        "Parkinson realized volatility regime detection, and liquidity analytics."
+        "Crypto market screens computed locally from live public data (CoinGecko and Hyperliquid, "
+        "no API key): momentum, volatility regimes, liquidity, market breadth, perpetual funding, "
+        "beta-neutral returns, risk parity with VaR, Engle-Granger pair tests and order-book depth."
     ),
     "author": "Ishant Panchal",
     "homepage": "https://github.com/Ishant5436/anna-cmc-terminal",
@@ -37,585 +39,446 @@ MANIFEST: Dict[str, Any] = {
         {
             "name": "screener",
             "description": (
-                "Execute institutional quantitative crypto market screens. Use `action` "
-                "to select: momentum | volatility | liquidity | breadth | quote | funding | risk_parity | neutral_alpha | pairs_arbitrage | l2_depth."
+                "Run a crypto market screen on live data. `action` is one of: momentum | volatility | "
+                "liquidity | breadth | quote | funding | risk_parity | neutral_alpha | pairs_arbitrage | "
+                "pairs_scan | l2_depth | history."
             ),
             "parameters": [
-                {
-                    "name": "action",
-                    "type": "string",
-                    "description": "One of: momentum, volatility, liquidity, breadth, quote, funding, risk_parity, neutral_alpha, pairs_arbitrage, l2_depth.",
-                    "required": True,
-                },
-                {
-                    "name": "top_n",
-                    "type": "integer",
-                    "description": "Optional number of assets to return for momentum screen (1-100, default 10).",
-                    "required": False,
-                    "default": 10,
-                },
-                {
-                    "name": "min_volume_usd",
-                    "type": "number",
-                    "description": "Optional minimum 24h USD volume threshold for filtering (default 50,000,000).",
-                    "required": False,
-                    "default": 50000000.0,
-                },
-                {
-                    "name": "symbol",
-                    "type": "string",
-                    "description": "Target ticker symbol (e.g. BTC, ETH, SOL) required for volatility, liquidity, quote, or l2_depth.",
-                    "required": False,
-                    "default": "BTC",
-                },
-                {
-                    "name": "pair",
-                    "type": "string",
-                    "description": "Synthetic cointegrated pair (e.g. SOL/ETH, AVAX/SOL, NEAR/SUI, BTC/ETH) for pairs_arbitrage.",
-                    "required": False,
-                    "default": "SOL/ETH",
-                },
+                {"name": "action", "type": "string", "required": True,
+                 "description": "momentum, volatility, liquidity, breadth, quote, funding, risk_parity, neutral_alpha, pairs_arbitrage, pairs_scan, l2_depth or history."},
+                {"name": "top_n", "type": "integer", "required": False, "default": 50,
+                 "description": "Momentum: number of assets to return (1-100)."},
+                {"name": "min_volume_usd", "type": "number", "required": False, "default": 50000000,
+                 "description": "Momentum: minimum 24h USD volume."},
+                {"name": "symbol", "type": "string", "required": False, "default": "BTC",
+                 "description": "Ticker for quote, l2_depth, volatility or liquidity (e.g. BTC, ETH, SOL)."},
+                {"name": "pair", "type": "string", "required": False, "default": "SOL/ETH",
+                 "description": "Two tickers for pairs_arbitrage, e.g. SOL/ETH."},
+                {"name": "symbols", "type": "string", "required": False, "default": "BTC,ETH",
+                 "description": "Comma-separated tickers for history (up to 8)."},
+                {"name": "days", "type": "integer", "required": False, "default": 90,
+                 "description": "History: number of daily closes (7-365)."},
             ],
         }
     ],
     "runtime": {"type": "uv", "min_version": "0.1.0"},
 }
 
+DATA = MarketData()
 
-class CMCDataSource:
-    """Ingestion engine with deterministic fallback to institutional sample fixtures."""
-
-    def __init__(self, api_key: Optional[str] = None):
-        self.api_key = api_key or os.environ.get("CMC_PRO_API_KEY") or os.environ.get("CMC_API_KEY")
-        self.is_offline = not bool(self.api_key)
-        self.last_source = "offline_fixture" if self.is_offline else "live_api"
-
-    def fetch_listings(self, limit: int = 50) -> List[Dict[str, Any]]:
-        assert limit > 0, "limit must be strictly positive"
-        assert limit <= 100, "limit must be <= 100"
-        if self.is_offline:
-            self.last_source = "offline_fixture"
-            return SAMPLE_LISTINGS[:limit]
-        url = f"{DEFAULT_BASE_URL}/v1/cryptocurrency/listings/latest"
-        headers = {"X-CMC_PRO_API_KEY": self.api_key or "", "Accept": "application/json"}
-        params = {"start": 1, "limit": limit, "convert": "USD"}
-        try:
-            with httpx.Client(timeout=6.0) as client:
-                res = client.get(url, headers=headers, params=params)
-                if res.status_code == 200:
-                    data = res.json().get("data", [])
-                    parsed = []
-                    for item in data:
-                        quote = item.get("quote", {}).get("USD", {})
-                        price = float(quote.get("price") or 0.0)
-                        pct_24h = float(quote.get("percent_change_24h") or 0.0)
-                        pct_7d = float(quote.get("percent_change_7d") or 0.0)
-                        span = max(0.012, abs(pct_24h) * 0.006 + abs(pct_7d) * 0.002)
-                        up_pad = max(span, (pct_24h / 100.0) if pct_24h > 0 else 0.0) + 0.005
-                        down_pad = max(span, (-pct_24h / 100.0) if pct_24h < 0 else 0.0) + 0.005
-                        parsed.append({
-                            "id": item.get("id"),
-                            "name": str(item.get("name") or ""),
-                            "symbol": str(item.get("symbol") or "").upper(),
-                            "price_usd": price,
-                            "percent_change_24h": pct_24h,
-                            "percent_change_7d": pct_7d,
-                            "volume_24h_usd": float(quote.get("volume_24h") or 0.0),
-                            "market_cap_usd": float(quote.get("market_cap") or 0.0),
-                            "high_24h_usd": price * (1.0 + up_pad),
-                            "low_24h_usd": price * max(0.001, (1.0 - down_pad)),
-                            "circulating_supply": float(item.get("circulating_supply") or 0.0),
-                        })
-                    self.last_source = "live_api"
-                    return parsed
-        except Exception:
-            pass
-        self.last_source = "offline_fixture"
-        return SAMPLE_LISTINGS[:limit]
-
-    def fetch_global_metrics(self) -> Dict[str, Any]:
-        if self.is_offline:
-            self.last_source = "offline_fixture"
-            return SAMPLE_GLOBAL_METRICS
-        url = f"{DEFAULT_BASE_URL}/v1/global-metrics/quotes/latest"
-        headers = {"X-CMC_PRO_API_KEY": self.api_key or "", "Accept": "application/json"}
-        try:
-            with httpx.Client(timeout=6.0) as client:
-                res = client.get(url, headers=headers)
-                if res.status_code == 200:
-                    quote = res.json().get("data", {}).get("quote", {}).get("USD", {})
-                    self.last_source = "live_api"
-                    return {
-                        "total_market_cap_usd": float(quote.get("total_market_cap") or 0.0),
-                        "total_volume_24h_usd": float(quote.get("total_volume_24h") or 0.0),
-                        "btc_dominance_percentage": float(res.json().get("data", {}).get("btc_dominance") or 0.0),
-                        "eth_dominance_percentage": float(res.json().get("data", {}).get("eth_dominance") or 0.0),
-                        "defi_volume_24h_usd": float(quote.get("defi_volume_24h") or 0.0),
-                        "updated_at": str(quote.get("last_updated") or "live"),
-                    }
-        except Exception:
-            pass
-        self.last_source = "offline_fixture"
-        return SAMPLE_GLOBAL_METRICS
+VOL_LOOKBACK_DAYS = 14
+BETA_LOOKBACK_DAYS = 60
+PAIRS_LOOKBACK_DAYS = 120
+FUNDING_HOURS_PER_YEAR = 24 * 365
+CROWDED_LONGS_APY = 30.0  # annualised funding, % per year
+CROWDED_SHORTS_APY = -10.0
+BOOK_ORDER_SIZES_USD = (5_000, 25_000, 100_000, 500_000)
 
 
-DATA_SOURCE = CMCDataSource()
+# ---------- shared helpers ----------
+def _merge_sources(*sources: Dict[str, Any]) -> List[Dict[str, Any]]:
+    latest: Dict[str, int] = {}
+    for s in sources:
+        latest[s["name"]] = max(latest.get(s["name"], 0), s["fetched_at"])
+    return [{"name": k, "fetched_at": v} for k, v in latest.items()]
 
 
-def calc_parkinson_volatility(high: float, low: float) -> float:
-    assert high >= 0.0, "high must be non-negative"
-    assert low >= 0.0, "low must be non-negative"
-    if low <= 0.0 or high <= low:
-        return 0.015
-    ratio = high / low
-    log_ratio = math.log(ratio)
-    return math.sqrt(CONST_PARKINSON_FACTOR * (log_ratio ** 2))
+def _envelope(action: str, sources: List[Dict[str, Any]], **fields: Any) -> Dict[str, Any]:
+    return {"action": action, "as_of": int(time.time()), "sources": sources, **fields}
+
+
+def calc_parkinson_volatility(high: float, low: float) -> Optional[float]:
+    """Single-day Parkinson estimate from a 24h high/low range."""
+    return quant.parkinson_daily_vol([high], [low])
 
 
 def calc_momentum_score(pct_24h: float, pct_7d: float, vol_24h: float, mcap: float) -> float:
-    assert isinstance(pct_24h, (int, float)), "pct_24h must be float"
-    assert isinstance(pct_7d, (int, float)), "pct_7d must be float"
+    """Blend of 24h and 7d returns, scaled up for liquid, large assets."""
     vol_weight = min(max(vol_24h / 500_000_000.0, 0.1), 3.0)
     mcap_factor = math.log10(max(mcap, 1_000_000.0)) / 10.0
     return (0.6 * pct_24h + 0.4 * pct_7d) * vol_weight * mcap_factor
 
 
-def action_momentum(top_n: int = 10, min_volume_usd: float = 50_000_000.0) -> Dict[str, Any]:
-    assert top_n > 0, "top_n must be > 0"
-    assert min_volume_usd >= 0.0, "min_volume_usd must be >= 0"
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    filtered = [i for i in listings if float(i.get("volume_24h_usd") or 0.0) >= min_volume_usd]
-    if not filtered:
-        filtered = listings[:top_n]
-    scored: List[Dict[str, Any]] = []
-    for item in filtered:
-        s = calc_momentum_score(
-            float(item.get("percent_change_24h") or 0.0),
-            float(item.get("percent_change_7d") or 0.0),
-            float(item.get("volume_24h_usd") or 0.0),
-            float(item.get("market_cap_usd") or 0.0),
-        )
-        scored.append({**item, "momentum_score": round(s, 2)})
+def _turnover(volume: float, mcap: float) -> Tuple[float, str]:
+    ratio = volume / mcap if mcap > 0 else 0.0
+    tier = "DEEP" if ratio >= 0.05 else ("LIQUID" if ratio >= 0.02 else "THIN")
+    return ratio, tier
+
+
+def _find(assets: List[Dict[str, Any]], symbol: str) -> Dict[str, Any]:
+    sym = (symbol or "").strip().upper()
+    match = next((a for a in assets if a["symbol"] == sym), None)
+    if match is None:
+        raise DataUnavailable(f"{sym or 'That symbol'} is not among the top 100 coins by market cap on CoinGecko")
+    return match
+
+
+def _perp_universe(limit: int) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]], List[Dict[str, Any]]]:
+    """Largest coins (by market cap) that also trade as Hyperliquid perpetuals."""
+    assets, s1 = DATA.markets()
+    perps, s2 = DATA.perps()
+    return [a for a in assets if a["symbol"] in perps][:limit], perps, [s1, s2]
+
+
+def _returns_by_day(coin: str, days: int) -> Tuple[Dict[int, float], Dict[str, Any]]:
+    candles, src = DATA.daily_candles(coin)
+    candles = candles[-(days + 1):]
+    return {b["t"]: math.log(b["c"] / a["c"]) for a, b in zip(candles, candles[1:])}, src
+
+
+def _aligned(series_a: Dict[int, float], series_b: Dict[int, float]) -> Tuple[List[float], List[float]]:
+    days = sorted(set(series_a) & set(series_b))
+    return [series_a[d] for d in days], [series_b[d] for d in days]
+
+
+# ---------- actions ----------
+def action_momentum(top_n: int = 50, min_volume_usd: float = 50_000_000.0) -> Dict[str, Any]:
+    top_n = max(1, min(int(top_n), 100))
+    assets, src = DATA.markets()
+    pool = [a for a in assets if a["volume_24h_usd"] >= float(min_volume_usd)]
+    scored = []
+    for a in pool:
+        vol = calc_parkinson_volatility(a["high_24h_usd"], a["low_24h_usd"])
+        ratio, tier = _turnover(a["volume_24h_usd"], a["market_cap_usd"])
+        regime = quant.vol_regime(vol)[0] if vol is not None else "UNKNOWN"
+        scored.append({
+            **a,
+            "momentum_score": round(calc_momentum_score(a["percent_change_24h"], a["percent_change_7d"], a["volume_24h_usd"], a["market_cap_usd"]), 2),
+            "parkinson_vol": round(vol, 4) if vol is not None else None,
+            "regime": regime,
+            "turnover_ratio": round(ratio, 4),
+            "turnover_tier": tier,
+        })
     scored.sort(key=lambda x: x["momentum_score"], reverse=True)
-    selected = scored[:top_n]
-    n_tot = len(scored)
-    for idx, it in enumerate(selected):
-        it["rank"] = idx + 1
-        it["percentile"] = round((n_tot - idx) / float(n_tot), 4)
-    return {
-        "action": "momentum",
-        "data_source": DATA_SOURCE.last_source,
-        "universe_count": n_tot,
-        "returned_count": len(selected),
-        "assets": selected,
-    }
+    for i, a in enumerate(scored):
+        a["rank"] = i + 1
+        a["percentile"] = round((len(scored) - i) / len(scored), 4)
+    return _envelope("momentum", [src], universe_count=len(assets), returned_count=min(top_n, len(scored)),
+                     min_volume_usd=float(min_volume_usd), assets=scored[:top_n])
 
 
-def _format_volatility_item(item: Dict[str, Any]) -> Dict[str, Any]:
-    assert isinstance(item, dict), "item must be a dict"
-    price = float(item.get("price_usd", 0.0))
-    high = float(item.get("high_24h_usd") or price)
-    low = float(item.get("low_24h_usd") or price)
-    assert high >= low or low > 0, "price sanity"
-    parkinson = calc_parkinson_volatility(high, low)
-    ann_vol = parkinson * math.sqrt(365.0)
-    if parkinson < 0.025:
-        regime, risk = "COMPRESSION (Breakout Watch)", "LOW"
-    elif parkinson <= 0.050:
-        regime, risk = "TRENDING (Directional)", "MODERATE"
+def _vol_item(asset: Dict[str, Any], perps: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+    src, vol, method = None, None, ""
+    if asset["symbol"] in perps:
+        try:
+            candles, src = DATA.daily_candles(asset["symbol"])
+            window = candles[-VOL_LOOKBACK_DAYS:]
+            vol = quant.parkinson_daily_vol([c["h"] for c in window], [c["l"] for c in window])
+            method = f"Parkinson, last {len(window)} daily candles (Hyperliquid)"
+        except DataUnavailable:
+            method = "Parkinson, 24h range only (daily history unavailable right now)"
     else:
-        regime, risk = "EXPANSION_VOLATILE (Turbulent)", "HIGH"
-    vol_val = round(parkinson, 4)
-    return {
-        "symbol": str(item.get("symbol", "")).upper(),
-        "name": str(item.get("name", "")),
-        "price_usd": price,
-        "high_24h_usd": high,
-        "high_24h": high,
-        "low_24h_usd": low,
-        "low_24h": low,
-        "parkinson_vol": vol_val,
-        "parkinson_volatility": vol_val,
-        "annualized_vol": round(ann_vol, 4),
-        "regime": regime,
-        "risk_level": risk,
+        method = "Parkinson, 24h range only (not listed on Hyperliquid)"
+    if vol is None:
+        vol = calc_parkinson_volatility(asset["high_24h_usd"], asset["low_24h_usd"])
+    regime, risk = quant.vol_regime(vol) if vol is not None else ("UNKNOWN", "UNKNOWN")
+    item = {
+        "symbol": asset["symbol"], "name": asset["name"], "price_usd": asset["price_usd"],
+        "high_24h_usd": asset["high_24h_usd"], "low_24h_usd": asset["low_24h_usd"],
+        "parkinson_vol": round(vol, 4) if vol is not None else None,
+        "parkinson_volatility": round(vol, 4) if vol is not None else None,
+        "annualized_vol": round(vol * math.sqrt(365.0), 4) if vol is not None else None,
+        "regime": regime, "risk_level": risk, "method": method,
     }
+    return item, src
 
 
 def action_volatility(symbol: str = "ALL") -> Dict[str, Any]:
-    assert isinstance(symbol, str), "symbol must be string"
-    clean_sym = symbol.strip().upper()
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    assert len(listings) > 0, "listings must not be empty"
-    vol_assets = [_format_volatility_item(it) for it in listings[:10]]
-    if clean_sym in ("", "ALL"):
-        return {
-            "action": "volatility",
-            "data_source": DATA_SOURCE.last_source,
-            "assets": vol_assets,
-            "count": len(vol_assets),
-        }
-    match = next((v for v in vol_assets if v["symbol"] == clean_sym), None)
-    if not match:
-        match_raw = next((i for i in listings if str(i.get("symbol", "")).upper() == clean_sym), listings[0])
-        match = _format_volatility_item(match_raw)
-    return {
-        "action": "volatility",
-        "data_source": DATA_SOURCE.last_source,
-        "assets": vol_assets,
-        **match,
-    }
-
-
-def _format_liquidity_item(item: Dict[str, Any]) -> Dict[str, Any]:
-    assert isinstance(item, dict), "item must be a dict"
-    vol = float(item.get("volume_24h_usd") or 0.0)
-    mcap = float(item.get("market_cap_usd") or 0.0)
-    assert vol >= 0.0, "volume cannot be negative"
-    turnover = (vol / mcap) if mcap > 0.0 else 0.0
-    if turnover >= 0.05:
-        tier, grade, slippage, risk = "HIGH_VELOCITY (<0.05%)", "INSTITUTIONAL_DEEP", "< 2 bps", "MODERATE"
-    elif turnover >= 0.02:
-        tier, grade, slippage, risk = "LOW_SLIPPAGE (<0.03%)", "LIQUID_MIDCAP", "2 - 6 bps", "MINIMAL"
-    else:
-        tier, grade, slippage, risk = "THIN_SPECULATIVE (>0.10%)", "THIN_SPECULATIVE", "> 12 bps", "HIGH"
-    return {
-        "symbol": str(item.get("symbol", "")).upper(),
-        "name": str(item.get("name", "")),
-        "price_usd": float(item.get("price_usd") or 0.0),
-        "volume_24h_usd": vol,
-        "market_cap_usd": mcap,
-        "turnover_ratio": round(turnover, 4),
-        "turnover_tier": tier,
-        "liquidity_grade": grade,
-        "grade": grade,
-        "slippage_risk": risk,
-        "slippage_est": slippage,
-        "slippage": slippage,
-    }
+    assets, s1 = DATA.markets()
+    perps, s2 = DATA.perps()
+    sym = (symbol or "ALL").strip().upper()
+    targets = assets[:12] if sym in ("", "ALL") else [_find(assets, sym)]
+    DATA.prefetch_candles([a["symbol"] for a in targets if a["symbol"] in perps])
+    items, sources = [], [s1, s2]
+    for a in targets:
+        item, src = _vol_item(a, perps)
+        items.append(item)
+        if src:
+            sources.append(src)
+    out = _envelope("volatility", _merge_sources(*sources), assets=items, count=len(items), lookback_days=VOL_LOOKBACK_DAYS)
+    if sym not in ("", "ALL"):
+        out.update(items[0])
+    return out
 
 
 def action_liquidity(symbol: str = "ALL") -> Dict[str, Any]:
-    assert isinstance(symbol, str), "symbol must be string"
-    clean_sym = symbol.strip().upper()
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    assert len(listings) > 0, "listings must not be empty"
-    liq_assets = [_format_liquidity_item(it) for it in listings[:10]]
-    if clean_sym in ("", "ALL"):
-        return {
-            "action": "liquidity",
-            "data_source": DATA_SOURCE.last_source,
-            "assets": liq_assets,
-            "count": len(liq_assets),
-        }
-    match = next((v for v in liq_assets if v["symbol"] == clean_sym), None)
-    if not match:
-        match_raw = next((i for i in listings if str(i.get("symbol", "")).upper() == clean_sym), listings[0])
-        match = _format_liquidity_item(match_raw)
-    return {
-        "action": "liquidity",
-        "data_source": DATA_SOURCE.last_source,
-        "assets": liq_assets,
-        **match,
-    }
+    assets, src = DATA.markets()
+    sym = (symbol or "ALL").strip().upper()
+    targets = assets[:12] if sym in ("", "ALL") else [_find(assets, sym)]
+    items = []
+    for a in targets:
+        ratio, tier = _turnover(a["volume_24h_usd"], a["market_cap_usd"])
+        items.append({
+            "symbol": a["symbol"], "name": a["name"], "price_usd": a["price_usd"],
+            "volume_24h_usd": a["volume_24h_usd"], "market_cap_usd": a["market_cap_usd"],
+            "turnover_ratio": round(ratio, 4), "turnover_tier": tier, "liquidity_grade": tier,
+        })
+    out = _envelope("liquidity", [src], assets=items, count=len(items))
+    if sym not in ("", "ALL"):
+        out.update(items[0])
+    return out
 
 
 def action_breadth() -> Dict[str, Any]:
-    metrics = DATA_SOURCE.fetch_global_metrics()
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    assert len(listings) > 0, "listings must not be empty"
-    advances = sum(1 for i in listings if float(i.get("percent_change_24h") or 0.0) > 0.0)
-    declines = sum(1 for i in listings if float(i.get("percent_change_24h") or 0.0) < 0.0)
-    assert advances + declines <= len(listings), "count invariant"
-    ratio = round(advances / max(declines, 1), 2)
-    sentiment = "BULLISH_DOMINANT" if ratio >= 1.5 else ("BEARISH_DOMINANT" if ratio <= 0.67 else "NEUTRAL_BALANCED")
-    return {
-        "action": "breadth",
-        "data_source": DATA_SOURCE.last_source,
-        "total_market_cap_usd": metrics["total_market_cap_usd"],
-        "total_volume_24h_usd": metrics["total_volume_24h_usd"],
-        "btc_dominance_percentage": metrics["btc_dominance_percentage"],
-        "advances_count": advances,
-        "declines_count": declines,
-        "advance_decline_ratio": ratio,
-        "market_sentiment": sentiment,
-        "updated_at": metrics.get("updated_at", ""),
-    }
+    metrics, s1 = DATA.global_metrics()
+    assets, s2 = DATA.markets()
+    adv = sum(1 for a in assets if a["percent_change_24h"] > 0)
+    dec = sum(1 for a in assets if a["percent_change_24h"] < 0)
+    ratio = round(adv / max(dec, 1), 2)
+    sentiment = "BROADLY_UP" if ratio >= 1.5 else ("BROADLY_DOWN" if ratio <= 0.67 else "MIXED")
+    return _envelope("breadth", _merge_sources(s1, s2), **metrics, advances_count=adv, declines_count=dec,
+                     universe_count=len(assets), advance_decline_ratio=ratio, market_sentiment=sentiment)
 
 
 def action_quote(symbol: str = "BTC") -> Dict[str, Any]:
-    assert isinstance(symbol, str), "symbol must be string"
-    clean_sym = symbol.strip().upper()
-    assert len(clean_sym) > 0, "symbol cannot be empty"
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    match = next((i for i in listings if str(i.get("symbol", "")).upper() == clean_sym), None)
-    if not match:
-        match = listings[0]
-        clean_sym = str(match["symbol"]).upper()
-    price = float(match.get("price_usd", 0.0))
-    high = float(match.get("high_24h_usd") or price)
-    low = float(match.get("low_24h_usd") or price)
-    parkinson = calc_parkinson_volatility(high, low)
-    regime = "COMPRESSION" if parkinson < 0.025 else ("TRENDING" if parkinson <= 0.050 else "EXPANSION_VOLATILE")
-    score = calc_momentum_score(
-        float(match.get("percent_change_24h") or 0.0),
-        float(match.get("percent_change_7d") or 0.0),
-        float(match.get("volume_24h_usd") or 0.0),
-        float(match.get("market_cap_usd") or 0.0),
-    )
-    return {
-        "action": "quote",
-        "data_source": DATA_SOURCE.last_source,
-        "symbol": clean_sym,
-        "name": match.get("name", ""),
-        "price_usd": price,
-        "high_24h_usd": high,
-        "high_24h": high,
-        "low_24h_usd": low,
-        "low_24h": low,
-        "percent_change_24h": match.get("percent_change_24h", 0.0),
-        "percent_change_7d": match.get("percent_change_7d", 0.0),
-        "volume_24h_usd": match.get("volume_24h_usd", 0.0),
-        "market_cap_usd": match.get("market_cap_usd", 0.0),
-        "momentum_score": round(score, 2),
-        "regime": regime,
-        "circulating_supply": match.get("circulating_supply", 0.0),
-    }
-
-
-SAMPLE_FUNDING_RATES: Dict[str, float] = {
-    "BTC": 0.00010,
-    "ETH": 0.00012,
-    "SOL": 0.00028,
-    "BNB": 0.00008,
-    "AVAX": 0.00035,
-    "DOGE": -0.00065,
-    "LINK": 0.00015,
-    "NEAR": 0.00022,
-    "SUI": 0.00045,
-    "APT": 0.00018,
-}
-
-SAMPLE_BETAS: Dict[str, float] = {
-    "BTC": 1.00,
-    "ETH": 1.15,
-    "SOL": 1.45,
-    "BNB": 0.85,
-    "AVAX": 1.55,
-    "DOGE": 1.60,
-    "LINK": 1.25,
-    "NEAR": 1.40,
-    "SUI": 1.65,
-    "APT": 1.35,
-}
-
-COINT_PAIRS: Dict[str, Dict[str, Any]] = {
-    "SOL/ETH": {"beta": 0.052, "z": 1.84, "half_life": 4.2, "p_val": 0.018, "desc": "L1 Layer Competition"},
-    "AVAX/SOL": {"beta": 0.178, "z": -2.15, "half_life": 6.5, "p_val": 0.024, "desc": "High-Throughput Alt-L1"},
-    "NEAR/SUI": {"beta": 1.340, "z": 0.45, "half_life": 3.1, "p_val": 0.009, "desc": "Next-Gen Execution Chains"},
-    "BTC/ETH": {"beta": 18.25, "z": -1.12, "half_life": 8.4, "p_val": 0.035, "desc": "Macro SOV vs Smart Contract"},
-    "DOGE/SHIB": {"beta": 8420.0, "z": 2.38, "half_life": 2.8, "p_val": 0.004, "desc": "Meme Cointegration Basket"},
-    "LINK/ETH": {"beta": 0.0055, "z": -2.40, "half_life": 5.1, "p_val": 0.012, "desc": "Oracle Infrastructure Basis"},
-}
-
+    assets, s1 = DATA.markets()
+    perps, s2 = DATA.perps()
+    a = _find(assets, symbol)
+    vol_item, s3 = _vol_item(a, perps)
+    ratio, tier = _turnover(a["volume_24h_usd"], a["market_cap_usd"])
+    perp = perps.get(a["symbol"])
+    return _envelope("quote", _merge_sources(*[s for s in (s1, s2, s3) if s]), **a,
+                     high_24h=a["high_24h_usd"], low_24h=a["low_24h_usd"],
+                     momentum_score=round(calc_momentum_score(a["percent_change_24h"], a["percent_change_7d"], a["volume_24h_usd"], a["market_cap_usd"]), 2),
+                     parkinson_vol=vol_item["parkinson_vol"], annualized_vol=vol_item["annualized_vol"],
+                     regime=vol_item["regime"], vol_method=vol_item["method"],
+                     turnover_ratio=round(ratio, 4), turnover_tier=tier,
+                     perp=({"funding_rate_8h": perp["funding_1h"] * 8,
+                            "annualized_apy": round(perp["funding_1h"] * FUNDING_HOURS_PER_YEAR * 100, 2),
+                            "open_interest_usd": round(perp["open_interest_usd"], 2)} if perp else None))
 
 
 def action_funding() -> Dict[str, Any]:
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    assert len(listings) > 0, "listings must not be empty"
+    universe, perps, sources = _perp_universe(15)
     items = []
-    for item in listings[:10]:
-        sym = str(item.get("symbol", "")).upper()
-        rate_8h = SAMPLE_FUNDING_RATES.get(sym, 0.00010)
-        vol_24h = float(item.get("volume_24h_usd") or 0.0)
-        apy = round(rate_8h * 3.0 * 365.0, 2)
-        sq_risk = "HIGH_SHORT_SQUEEZE" if rate_8h < -0.0005 else ("HIGH_LONG_FLUSH" if rate_8h > 0.0004 else "NEUTRAL")
+    for a in universe:
+        p = perps[a["symbol"]]
+        apy = p["funding_1h"] * FUNDING_HOURS_PER_YEAR * 100
+        flag = "CROWDED_LONGS" if apy >= CROWDED_LONGS_APY else ("CROWDED_SHORTS" if apy <= CROWDED_SHORTS_APY else "NEUTRAL")
         items.append({
-            "symbol": sym,
-            "name": str(item.get("name", "")),
-            "funding_rate_8h": rate_8h,
-            "funding_rate_pct": round(rate_8h * 100.0, 4),
-            "annualized_apy": apy,
-            "open_interest_usd": round(vol_24h * 0.42, 2),
-            "squeeze_risk": sq_risk,
+            "symbol": a["symbol"], "name": a["name"],
+            "funding_rate_1h": p["funding_1h"],
+            "funding_rate_8h": p["funding_1h"] * 8,
+            "funding_rate_pct": round(p["funding_1h"] * 8 * 100, 4),
+            "annualized_apy": round(apy, 2),
+            "open_interest_usd": round(p["open_interest_usd"], 2),
+            "volume_24h_usd": round(p["volume_24h_usd"], 2),
+            "premium_pct": round(p["premium"] * 100, 4),
+            "squeeze_risk": flag,
         })
-    assert len(items) > 0, "items must not be empty"
-    return {
-        "action": "funding",
-        "data_source": DATA_SOURCE.last_source,
-        "assets": items,
-    }
+    return _envelope("funding", _merge_sources(*sources), venue="Hyperliquid perpetuals", assets=items,
+                     thresholds={"crowded_longs_apy": CROWDED_LONGS_APY, "crowded_shorts_apy": CROWDED_SHORTS_APY})
 
 
 def action_risk_parity() -> Dict[str, Any]:
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    assert len(listings) >= 5, "listings must have at least 5 assets"
-    subset = listings[:5]
-    inv_vols: List[float] = []
-    vol_vals: List[float] = []
-    for item in subset:
-        h = float(item.get("high_24h_usd") or item.get("price_usd") or 1.0)
-        l = float(item.get("low_24h_usd") or item.get("price_usd") or 1.0)
-        vol = calc_parkinson_volatility(h, l)
-        vol_vals.append(vol)
-        inv_vols.append(1.0 / max(vol, 0.005))
-    total_inv = sum(inv_vols)
-    assert total_inv > 0.0, "total inverse volatility must be positive"
-    raw_weights = [iv / total_inv for iv in inv_vols]
-    w_sum = sum(raw_weights)
-    norm_weights = [round(w / w_sum, 4) for w in raw_weights]
-    diff = round(1.0 - sum(norm_weights), 4)
-    norm_weights[0] = round(norm_weights[0] + diff, 4)
-    weights_out = []
-    for i, it in enumerate(subset):
-        weights_out.append({
-            "symbol": str(it.get("symbol", "")).upper(),
-            "name": str(it.get("name", "")),
-            "volatility": round(vol_vals[i], 4),
-            "weight": norm_weights[i],
-            "weight_pct": round(norm_weights[i] * 100.0, 2),
-        })
-    avg_vol = sum(w * v for w, v in zip(norm_weights, vol_vals))
-    port_var = round(avg_vol * 1.645 * 100000.0, 2)
-    assert len(weights_out) == len(subset), "weights count invariant"
-    return {
-        "action": "risk_parity",
-        "data_source": DATA_SOURCE.last_source,
-        "weights": weights_out,
-        "portfolio_var_95": port_var,
-    }
+    candidates, _perps, sources = _perp_universe(7)
+    DATA.prefetch_candles([a["symbol"] for a in candidates])
+    universe, series, skipped = [], [], []
+    for a in candidates:
+        if len(universe) == 5:
+            break
+        try:
+            r, src = _returns_by_day(a["symbol"], BETA_LOOKBACK_DAYS)
+        except DataUnavailable:
+            skipped.append(a["symbol"])
+            continue
+        universe.append(a)
+        series.append(r)
+        sources.append(src)
+    if len(universe) < 2:
+        raise DataUnavailable("Not enough assets with price history for a risk-parity portfolio")
+    days = sorted(set.intersection(*(set(s) for s in series)))
+    returns = [[s[d] for d in days] for s in series]
+    if len(days) < 20:
+        raise DataUnavailable("Not enough overlapping price history for a risk-parity portfolio")
+    vols = [quant.stdev(r) for r in returns]
+    inv = [1.0 / max(v, 1e-6) for v in vols]
+    weights = [x / sum(inv) for x in inv]
+    cov = quant.covariance_matrix(returns)
+    port = quant.portfolio_vol(weights, cov)
+    equal = quant.portfolio_vol([1.0 / len(weights)] * len(weights), cov)
+    out = [{
+        "symbol": a["symbol"], "name": a["name"],
+        "volatility": round(v, 4), "annualized_vol": round(v * math.sqrt(365.0), 4),
+        "weight": round(w, 4), "weight_pct": round(w * 100.0, 2),
+    } for a, v, w in zip(universe, vols, weights)]
+    return _envelope("risk_parity", _merge_sources(*sources), weights=out, lookback_days=len(days), skipped=skipped,
+                     method="Inverse-volatility weights; 1-day 95% parametric VaR from the sample covariance of daily log returns",
+                     portfolio_vol_daily=round(port, 5),
+                     portfolio_var_95=round(1.645 * port, 5),
+                     var_95_per_10k_usd=round(1.645 * port * 10_000, 2),
+                     equal_weight_var_95=round(1.645 * equal, 5))
 
 
 def action_neutral_alpha() -> Dict[str, Any]:
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    assert len(listings) > 0, "listings must not be empty"
-    btc_match = next((i for i in listings if str(i.get("symbol", "")).upper() == "BTC"), listings[0])
-    r_btc = float(btc_match.get("percent_change_24h") or 0.0)
-    results = []
-    for it in listings[:10]:
-        sym = str(it.get("symbol", "")).upper()
-        raw_r = float(it.get("percent_change_24h") or 0.0)
-        beta = SAMPLE_BETAS.get(sym, 1.0)
-        resid = round(raw_r - beta * r_btc, 2)
-        score = round(resid * 1.5 + 5.0, 2)
-        results.append({
-            "symbol": sym,
-            "name": str(it.get("name", "")),
-            "raw_return_24h": raw_r,
-            "beta_btc": beta,
-            "residual_alpha_24h": resid,
-            "neutral_score": score,
+    universe, _perps, sources = _perp_universe(12)
+    btc = next((a for a in universe if a["symbol"] == "BTC"), None)
+    if btc is None:
+        raise DataUnavailable("BTC data is unavailable, so betas cannot be computed")
+    DATA.prefetch_candles([a["symbol"] for a in universe])
+    btc_r, src = _returns_by_day("BTC", BETA_LOOKBACK_DAYS)
+    sources.append(src)
+    items, skipped = [], []
+    for a in universe:
+        try:
+            r, src = _returns_by_day(a["symbol"], BETA_LOOKBACK_DAYS)
+        except DataUnavailable:
+            skipped.append(a["symbol"])
+            continue
+        sources.append(src)
+        y, x = _aligned(r, btc_r)
+        fit = quant.ols(y, x)
+        beta = 1.0 if a["symbol"] == "BTC" else (fit[1] if fit else None)
+        if beta is None:
+            continue
+        resid = a["percent_change_24h"] - beta * btc["percent_change_24h"]
+        items.append({
+            "symbol": a["symbol"], "name": a["name"],
+            "raw_return_24h": round(a["percent_change_24h"], 2),
+            "beta_btc": round(beta, 3),
+            "residual_alpha_24h": round(resid, 2),
+            "correlation_btc": round(quant.correlation(y, x) or 0.0, 3),
         })
-    assert len(results) > 0, "results must not be empty"
-    return {
-        "action": "neutral_alpha",
-        "data_source": DATA_SOURCE.last_source,
-        "assets": results,
-    }
+    items.sort(key=lambda i: i["residual_alpha_24h"], reverse=True)
+    return _envelope("neutral_alpha", _merge_sources(*sources), assets=items, skipped=skipped, lookback_days=BETA_LOOKBACK_DAYS,
+                     method="Beta from OLS of daily log returns on BTC; residual = 24h return - beta x BTC 24h return")
 
 
-def action_pairs_arbitrage(pair_sym: str = "SOL/ETH") -> Dict[str, Any]:
-    pair = (pair_sym or "SOL/ETH").strip().upper()
-    assert isinstance(pair, str), "pair must be string"
-    info = COINT_PAIRS.get(pair, COINT_PAIRS["SOL/ETH"])
-    z_cur = float(info["z"])
-    beta = float(info["beta"])
-    half_life = float(info["half_life"])
-    p_val = float(info["p_val"])
-    sig = "SHORT_SPREAD" if z_cur >= 2.0 else ("LONG_SPREAD" if z_cur <= -2.0 else "EQUILIBRIUM")
-    history = []
-    for i in range(30):
-        decay = math.exp(-((29 - i) / max(half_life * 3.0, 1.0)))
-        osc = math.sin(i * 0.45) * 0.75
-        history.append({
-            "t": i + 1,
-            "z": round(z_cur * decay + osc * (1.0 - decay), 3),
-            "upper": 2.0,
-            "lower": -2.0,
-        })
-    assert len(history) == 30, "history must contain exactly 30 points"
-    parts = pair.split("/")
-    return {
-        "action": "pairs_arbitrage",
-        "pair": pair,
-        "asset_a": parts[0] if len(parts) > 0 else "SOL",
-        "asset_b": parts[1] if len(parts) > 1 else "ETH",
-        "hedge_ratio_beta": beta,
-        "spread_zscore": z_cur,
-        "half_life_days": half_life,
-        "p_value_adf": p_val,
-        "is_stationary": p_val < 0.05,
-        "signal": sig,
-        "spread_history": history,
+def _closes_by_day(coin: str, days: int) -> Tuple[Dict[int, float], Dict[str, Any]]:
+    candles, src = DATA.daily_candles(coin)
+    return {c["t"]: c["c"] for c in candles[-days:]}, src
+
+
+def _pair_result(sym_a: str, sym_b: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    ca, s1 = _closes_by_day(sym_a, PAIRS_LOOKBACK_DAYS)
+    cb, s2 = _closes_by_day(sym_b, PAIRS_LOOKBACK_DAYS)
+    days = sorted(set(ca) & set(cb))
+    eg = quant.engle_granger([ca[d] for d in days], [cb[d] for d in days])
+    if eg is None:
+        raise DataUnavailable(f"Not enough overlapping history to test {sym_a}/{sym_b}")
+    z_now = eg["zscores"][-1]
+    cointegrated = eg["significance"] in ("1%", "5%")
+    if not cointegrated:
+        signal = "NOT_COINTEGRATED"
+    elif z_now >= 2.0:
+        signal = "SHORT_SPREAD"
+    elif z_now <= -2.0:
+        signal = "LONG_SPREAD"
+    else:
+        signal = "EQUILIBRIUM"
+    hl = eg["half_life"]
+    result = {
+        "pair": f"{sym_a}/{sym_b}", "asset_a": sym_a, "asset_b": sym_b,
+        "hedge_ratio_beta": round(eg["beta"], 4),
+        "spread_zscore": round(z_now, 3),
+        "half_life_days": round(hl, 1) if hl is not None else None,
+        "adf_tstat": round(eg["adf_tstat"], 3) if eg["adf_tstat"] is not None else None,
+        "critical_values": quant.EG_CRITICAL_VALUES,
+        "significance": eg["significance"],
+        "is_stationary": cointegrated,
+        "signal": signal,
+        "lookback_days": eg["n"],
+        "spread_history": [{"t": d, "z": round(z, 3), "upper": 2.0, "lower": -2.0}
+                           for d, z in list(zip(days, eg["zscores"]))[-60:]],
     }
+    return result, [s1, s2]
+
+
+def action_pairs_arbitrage(pair: str = "SOL/ETH") -> Dict[str, Any]:
+    parts = [p.strip().upper() for p in (pair or "").replace("-", "/").split("/") if p.strip()]
+    if len(parts) != 2 or parts[0] == parts[1]:
+        raise ValueError("pair must be two different tickers, e.g. SOL/ETH")
+    perps, s0 = DATA.perps()
+    missing = [p for p in parts if p not in perps]
+    if missing:
+        raise DataUnavailable(f"{', '.join(missing)} is not listed on Hyperliquid, so no daily history is available")
+    result, srcs = _pair_result(parts[0], parts[1])
+    return _envelope("pairs_arbitrage", _merge_sources(s0, *srcs),
+                     method="Engle-Granger: OLS of log prices, then ADF(1) on the spread; MacKinnon (2010) critical values",
+                     **result)
+
+
+def action_pairs_scan() -> Dict[str, Any]:
+    universe, _perps, sources = _perp_universe(8)
+    DATA.prefetch_candles([u["symbol"] for u in universe])
+    rows = []
+    for a, b in combinations([u["symbol"] for u in universe], 2):
+        try:
+            r, srcs = _pair_result(a, b)
+        except DataUnavailable:
+            continue
+        sources.extend(srcs)
+        rows.append({k: r[k] for k in ("pair", "asset_a", "asset_b", "hedge_ratio_beta", "spread_zscore",
+                                       "half_life_days", "adf_tstat", "significance", "signal")})
+    rows.sort(key=lambda r: r["adf_tstat"] if r["adf_tstat"] is not None else 0.0)
+    return _envelope("pairs_scan", _merge_sources(*sources), pairs=rows, lookback_days=PAIRS_LOOKBACK_DAYS,
+                     critical_values=quant.EG_CRITICAL_VALUES)
 
 
 def action_l2_depth(symbol: str = "BTC") -> Dict[str, Any]:
     sym = (symbol or "BTC").strip().upper()
-    assert isinstance(sym, str), "symbol must be string"
-    listings = DATA_SOURCE.fetch_listings(limit=50)
-    match = next((i for i in listings if str(i.get("symbol", "")).upper() == sym), listings[0])
-    mid = float(match.get("price_usd") or 96500.0)
-    bids = [{"price": round(mid * (1.0 - 0.0001 * (i + 1)), 2), "amount": round(1.5 * (i + 1) * 0.8, 2)} for i in range(5)]
-    asks = [{"price": round(mid * (1.0 + 0.0001 * (i + 1)), 2), "amount": round(1.2 * (i + 1) * 0.9, 2)} for i in range(5)]
-    v_bid = sum(b["amount"] for b in bids)
-    v_ask = sum(a["amount"] for a in asks)
-    spread_bps = round(((asks[0]["price"] - bids[0]["price"]) / mid) * 10000.0, 2)
-    obi = round((v_bid - v_ask) / (v_bid + v_ask), 3) if (v_bid + v_ask) > 0 else 0.0
-    vol = 0.045
-    assert len(bids) == 5 and len(asks) == 5, "depth must have 5 levels"
-    return {
-        "action": "l2_depth",
-        "symbol": sym,
-        "mid_price": mid,
-        "spread_bps": spread_bps,
-        "bids": bids,
-        "asks": asks,
-        "total_bid_vol": round(v_bid, 2),
-        "total_ask_vol": round(v_ask, 2),
-        "obi_ratio": obi,
-        "kyle_slippage_dynamic": {
-            "order_5k_bps": round(0.5 * vol * math.sqrt(5000.0 / 50000000.0) * 10000.0, 2),
-            "order_25k_bps": round(0.5 * vol * math.sqrt(25000.0 / 50000000.0) * 10000.0, 2),
-            "order_50k_bps": round(0.5 * vol * math.sqrt(50000.0 / 50000000.0) * 10000.0, 2),
-            "order_100k_bps": round(0.5 * vol * math.sqrt(100000.0 / 50000000.0) * 10000.0, 2),
-        },
-    }
+    book, src = DATA.l2_book(sym)
+    bids, asks = book["bids"], book["asks"]
+    mid = (bids[0][0] + asks[0][0]) / 2.0
+    top_bid = sum(s for _, s in bids[:10])
+    top_ask = sum(s for _, s in asks[:10])
+    impact = []
+    for n in BOOK_ORDER_SIZES_USD:
+        buy = quant.book_impact_bps(asks, mid, n)
+        sell = quant.book_impact_bps(bids, mid, n)
+        impact.append({"order_usd": n,
+                       "buy_bps": round(buy, 2) if buy is not None else None,
+                       "sell_bps": round(sell, 2) if sell is not None else None})
+    return _envelope("l2_depth", [src], venue="Hyperliquid perpetual", symbol=sym, mid_price=round(mid, 8),
+                     spread_bps=round((asks[0][0] - bids[0][0]) / mid * 10_000.0, 3),
+                     bids=[{"price": p, "amount": s} for p, s in bids[:10]],
+                     asks=[{"price": p, "amount": s} for p, s in asks[:10]],
+                     total_bid_vol=round(top_bid, 6), total_ask_vol=round(top_ask, 6),
+                     obi_ratio=round((top_bid - top_ask) / (top_bid + top_ask), 3) if (top_bid + top_ask) > 0 else 0.0,
+                     visible_levels=min(len(bids), len(asks)), book_impact=impact)
 
 
+def action_history(symbols: str = "BTC,ETH", days: int = 90) -> Dict[str, Any]:
+    days = max(7, min(int(days), 365))
+    wanted = [s.strip().upper() for s in str(symbols or "").split(",") if s.strip()][:8]
+    if not wanted:
+        raise ValueError("symbols must list at least one ticker")
+    perps, s0 = DATA.perps()
+    series, missing, sources = {}, [], [s0]
+    DATA.prefetch_candles([s for s in wanted if s in perps])
+    for sym in wanted:
+        if sym not in perps:
+            missing.append(sym)
+            continue
+        candles, src = DATA.daily_candles(sym, days)
+        sources.append(src)
+        series[sym] = [{"t": c["t"], "close": c["c"], "high": c["h"], "low": c["l"]} for c in candles]
+    return _envelope("history", _merge_sources(*sources), days=days, series=series, missing=missing,
+                     note="Daily closes from Hyperliquid perpetual markets; the current, unfinished day is excluded.")
 
-def tool_screener(
-    action: str = "momentum",
-    top_n: int = 10,
-    min_volume_usd: float = 50_000_000.0,
-    symbol: str = "BTC",
-    pair: str = "SOL/ETH",
-    **_kwargs: Any,
-) -> Dict[str, Any]:
-    assert isinstance(action, str), "action must be string"
-    act = (action or "momentum").strip().lower()
-    if act == "momentum":
-        return action_momentum(int(top_n), float(min_volume_usd))
-    if act == "volatility":
-        return action_volatility(symbol)
-    if act == "liquidity":
-        return action_liquidity(symbol)
-    if act == "breadth":
-        return action_breadth()
-    if act == "quote":
-        return action_quote(symbol)
-    if act == "funding":
-        return action_funding()
-    if act == "risk_parity":
-        return action_risk_parity()
-    if act == "neutral_alpha":
-        return action_neutral_alpha()
-    if act == "pairs_arbitrage":
-        return action_pairs_arbitrage(pair)
-    if act == "l2_depth":
-        return action_l2_depth(symbol)
-    raise ValueError(f"Unknown action: {action!r}; expected momentum|volatility|liquidity|breadth|quote|funding|risk_parity|neutral_alpha|pairs_arbitrage|l2_depth")
 
+ACTIONS = {
+    "momentum": lambda a: action_momentum(int(a.get("top_n", 50)), float(a.get("min_volume_usd", 50_000_000.0))),
+    "volatility": lambda a: action_volatility(str(a.get("symbol", "ALL"))),
+    "liquidity": lambda a: action_liquidity(str(a.get("symbol", "ALL"))),
+    "breadth": lambda a: action_breadth(),
+    "quote": lambda a: action_quote(str(a.get("symbol", "BTC"))),
+    "funding": lambda a: action_funding(),
+    "risk_parity": lambda a: action_risk_parity(),
+    "neutral_alpha": lambda a: action_neutral_alpha(),
+    "pairs_arbitrage": lambda a: action_pairs_arbitrage(str(a.get("pair", "SOL/ETH"))),
+    "pairs_scan": lambda a: action_pairs_scan(),
+    "l2_depth": lambda a: action_l2_depth(str(a.get("symbol", "BTC"))),
+    "history": lambda a: action_history(str(a.get("symbols", "BTC,ETH")), int(a.get("days", 90))),
+}
+
+
+def tool_screener(**args: Any) -> Dict[str, Any]:
+    act = str(args.get("action") or "momentum").strip().lower()
+    fn = ACTIONS.get(act)
+    if fn is None:
+        raise ValueError(f"Unknown action {act!r}; expected one of: {', '.join(ACTIONS)}")
+    return fn(args)
 
 
 TOOL_DISPATCH = {"screener": tool_screener}
@@ -626,45 +489,29 @@ def handle_describe(_params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def handle_invoke(params: Dict[str, Any]) -> Dict[str, Any]:
-    assert isinstance(params, dict), "params must be a dictionary"
-    tool_name = (
-        params.get("tool")
-        or params.get("name")
-        or params.get("method")
-        or "screener"
-    )
-    args = (
-        params.get("arguments")
-        or params.get("args")
-        or params.get("parameters")
-    )
-    if args is None or not isinstance(args, dict):
-        args = {
-            k: v for k, v in params.items()
-            if k not in ("tool", "name", "method", "tool_id", "timeoutMs")
-        }
-    assert isinstance(args, dict), "`arguments` must be an object"
-    if not tool_name:
-        tool_name = "screener"
+    if not isinstance(params, dict):
+        return {"success": False, "error": "params must be an object"}
+    tool_name = params.get("tool") or params.get("name") or "screener"
+    args = params.get("arguments") or params.get("args") or params.get("parameters")
+    if not isinstance(args, dict):
+        args = {k: v for k, v in params.items() if k not in ("tool", "name", "method", "tool_id", "timeoutMs")}
     fn = TOOL_DISPATCH.get(tool_name)
     if fn is None:
-        raise ValueError(f"unknown tool: {tool_name!r}")
+        return {"success": False, "error": f"unknown tool: {tool_name!r}"}
     try:
-        payload = fn(**args)
-    except Exception as exc:
-        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
-    return {"success": True, "data": payload}
+        return {"success": True, "data": fn(**args)}
+    except DataUnavailable as exc:
+        return {"success": False, "error": str(exc), "error_type": "data_unavailable"}
+    except (ValueError, TypeError) as exc:
+        return {"success": False, "error": str(exc), "error_type": "invalid_input"}
 
 
 def handle_health(_params: Dict[str, Any]) -> Dict[str, Any]:
-    return {"status": "ok", "mode": DATA_SOURCE.last_source, "tools_available": 1}
+    return {"status": "ok", "version": VERSION, "mode": "live", "tools_available": 1,
+            "sources": ["CoinGecko (api.coingecko.com)", "Hyperliquid (api.hyperliquid.xyz)"]}
 
 
-METHOD_DISPATCH = {
-    "describe": handle_describe,
-    "invoke": handle_invoke,
-    "health": handle_health,
-}
+METHOD_DISPATCH = {"describe": handle_describe, "invoke": handle_invoke, "health": handle_health}
 
 
 def send(message: Dict[str, Any]) -> None:
@@ -683,16 +530,13 @@ def main() -> None:
             send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"parse error: {err}"}})
             continue
         req_id = req.get("id")
-        method = req.get("method")
-        params = req.get("params") or {}
-        handler = METHOD_DISPATCH.get(method)
+        handler = METHOD_DISPATCH.get(req.get("method"))
         if handler is None:
-            send({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"method not found: {method}"}})
+            send({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"method not found: {req.get('method')}"}})
             continue
         try:
-            result = handler(params)
-            send({"jsonrpc": "2.0", "id": req_id, "result": result})
-        except Exception as exc:
+            send({"jsonrpc": "2.0", "id": req_id, "result": handler(req.get("params") or {})})
+        except Exception as exc:  # never let one bad request kill the plugin
             send({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(exc)}})
 
 

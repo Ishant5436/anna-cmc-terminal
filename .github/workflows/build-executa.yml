@@ -57,7 +57,7 @@ jobs:
         run: |
           cd executas/cmc-screener
           uv python install cpython-3.12-macos-x86_64-none
-          uv run --python cpython-3.12-macos-x86_64-none --with pyinstaller --with httpx pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
+          uv run --python cpython-3.12-macos-x86_64-none --with pyinstaller pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
           mkdir -p release_artifacts
           tar -czvf release_artifacts/cmc-screener-1.1.0-${{ matrix.platform }}.tar.gz -C dist cmc-screener
 
@@ -65,7 +65,7 @@ jobs:
         if: runner.os != 'Windows' && matrix.platform != 'darwin-x86_64'
         run: |
           cd executas/cmc-screener
-          uv run --python 3.12 --with pyinstaller --with httpx pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
+          uv run --python 3.12 --with pyinstaller pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
           mkdir -p release_artifacts
           tar -czvf release_artifacts/cmc-screener-1.1.0-${{ matrix.platform }}.tar.gz -C dist cmc-screener
 
@@ -73,7 +73,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           cd executas/cmc-screener
-          uv run --python 3.12 --with pyinstaller --with httpx pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
+          uv run --python 3.12 --with pyinstaller pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
           New-Item -ItemType Directory -Force -Path release_artifacts
           Compress-Archive -Path dist\cmc-screener.exe -DestinationPath release_artifacts\cmc-screener-1.1.0-${{ matrix.platform }}.zip
 

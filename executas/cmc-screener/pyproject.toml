@@ -1,13 +1,11 @@
 [project]
 name = "tool-dev-cmc-screener-12345678"
-version = "1.0.9"
-description = "CMC Alpha Screener — Executa stdio tool plugin for Anna AI OS"
+version = "1.2.0"
+description = "CMC Alpha Screener: live crypto market screens for Anna AI OS (no API key)"
 requires-python = ">=3.10"
 authors = [{ name = "Ishant Panchal", email = "ishant.p@somaiya.edu" }]
 license = { text = "MIT" }
-dependencies = [
-  "httpx>=0.25.0",
-]
+dependencies = []  # standard library only
 
 [project.optional-dependencies]
 dev = [
@@ -22,4 +20,4 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["cmc_plugin", "sample_data"]
+py-modules = ["cmc_plugin", "market_data", "quant"]

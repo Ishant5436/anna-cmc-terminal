@@ -1,7 +1,7 @@
 {
   "display_name": "CMC Alpha Screener",
-  "version": "1.0.9",
-  "description": "Institutional quantitative crypto intelligence, cross-sectional momentum screening, Parkinson realized volatility regime detection, and liquidity analytics.",
+  "version": "1.2.0",
+  "description": "Crypto market screens computed locally from live public data (CoinGecko and Hyperliquid, no API key): momentum, volatility regimes, liquidity, market breadth, perpetual funding, beta-neutral returns, risk parity with VaR, Engle-Granger pair tests and order-book depth.",
   "author": "Ishant Panchal",
   "homepage": "https://github.com/Ishant5436/anna-cmc-terminal",
   "license": "MIT",
@@ -15,41 +15,55 @@
   "tools": [
     {
       "name": "screener",
-      "description": "Execute institutional quantitative crypto market screens. Use `action` to select: momentum | volatility | liquidity | breadth | quote | funding | risk_parity | neutral_alpha | pairs_arbitrage | l2_depth.",
+      "description": "Run a crypto market screen on live data. `action` is one of: momentum | volatility | liquidity | breadth | quote | funding | risk_parity | neutral_alpha | pairs_arbitrage | pairs_scan | l2_depth | history.",
       "parameters": [
         {
           "name": "action",
           "type": "string",
-          "description": "One of: momentum, volatility, liquidity, breadth, quote, funding, risk_parity, neutral_alpha, pairs_arbitrage, l2_depth.",
-          "required": true
+          "required": true,
+          "description": "momentum, volatility, liquidity, breadth, quote, funding, risk_parity, neutral_alpha, pairs_arbitrage, pairs_scan, l2_depth or history."
         },
         {
           "name": "top_n",
           "type": "integer",
-          "description": "Optional number of assets to return for momentum screen (1-100, default 10).",
           "required": false,
-          "default": 10
+          "default": 50,
+          "description": "Momentum: number of assets to return (1-100)."
         },
         {
           "name": "min_volume_usd",
           "type": "number",
-          "description": "Optional minimum 24h USD volume threshold for filtering (default 50,000,000).",
           "required": false,
-          "default": 50000000
+          "default": 50000000,
+          "description": "Momentum: minimum 24h USD volume."
         },
         {
           "name": "symbol",
           "type": "string",
-          "description": "Target ticker symbol (e.g. BTC, ETH, SOL) required for volatility, liquidity, quote, or l2_depth.",
           "required": false,
-          "default": "ALL"
+          "default": "BTC",
+          "description": "Ticker for quote, l2_depth, volatility or liquidity (e.g. BTC, ETH, SOL)."
         },
         {
           "name": "pair",
           "type": "string",
-          "description": "Synthetic cointegrated pair (e.g. SOL/ETH, AVAX/SOL, NEAR/SUI, BTC/ETH) for pairs_arbitrage.",
           "required": false,
-          "default": "SOL/ETH"
+          "default": "SOL/ETH",
+          "description": "Two tickers for pairs_arbitrage, e.g. SOL/ETH."
+        },
+        {
+          "name": "symbols",
+          "type": "string",
+          "required": false,
+          "default": "BTC,ETH",
+          "description": "Comma-separated tickers for history (up to 8)."
+        },
+        {
+          "name": "days",
+          "type": "integer",
+          "required": false,
+          "default": 90,
+          "description": "History: number of daily closes (7-365)."
         }
       ]
     }

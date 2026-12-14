@@ -1,9 +1,9 @@
 {
   "slug": "cmc-screener",
   "name": "CMC Screener",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "executa_type": "tool",
-  "description": "Institutional quantitative crypto screening, Parkinson realized volatility regime detection, and liquidity analytics.",
+  "description": "Live crypto market screens from CoinGecko and Hyperliquid (no API key): momentum, volatility regimes, liquidity, funding, risk parity, pair tests and order-book depth.",
   "tool_id": "tool-ishantpanchal-cmc-screener-hayqy5yh",
   "type": "python",
   "enabled": true,

@@ -55,12 +55,12 @@ CMC Alpha Terminal transforms Anna AI OS into an institutional-grade quantitativ
 |             v                          v                          v               |
 |  +-----------------------------------------------------------------------------+  |
 |  | Executa Plugin: bundled:cmc-screener (JSON-RPC 2.0 stdio daemon)             |  |
-|  | - Deterministic offline fallback fixtures when API keys are absent          |  |
-|  | - All routines <= 60 lines, assertion density >= 2 (Holzmann Power of 10)  |  |
+|  | - Live keyless data: CoinGecko + Hyperliquid public APIs, no fixtures        |  |
+|  | - Errors are shown as errors; AI commentary is optional                     |  |
 |  +-----------------------------------------------------------------------------+  |
 +-----------------------------------------------------------------------------------+
 ```
 
 - **Runtime Compatibility:** Anna App Schema 2 (`manifest.json`) validated under `@anna-ai/app-schema` v0.22.0.
-- **Automated Verification:** 29 / 29 unit, white-box, and invariant tests passing (100% green via `uv run pytest tests/`).
+- **Automated Verification:** executa tests over a recorded real market snapshot (`uv run --no-project --with pytest python -m pytest -q tests`) and a Chromium end-to-end suite (`tests/e2e`).
 - **Store Status:** Successfully published and active on the Anna AI OS Store (App ID 314, Ranked #3 in Data).

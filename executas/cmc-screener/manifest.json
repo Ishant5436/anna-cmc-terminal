@@ -15,13 +15,13 @@
   "tools": [
     {
       "name": "screener",
-      "description": "Run a crypto market screen on live data. `action` is one of: momentum | volatility | liquidity | breadth | quote | funding | risk_parity | neutral_alpha | pairs_arbitrage | pairs_scan | l2_depth | history.",
+      "description": "Run a crypto market screen on live data. `action` is one of: momentum | volatility | liquidity | breadth | quote | funding | risk_parity | neutral_alpha | pairs_arbitrage | pairs_scan | l2_depth | history | correlation | risk.",
       "parameters": [
         {
           "name": "action",
           "type": "string",
           "required": true,
-          "description": "momentum, volatility, liquidity, breadth, quote, funding, risk_parity, neutral_alpha, pairs_arbitrage, pairs_scan, l2_depth or history."
+          "description": "momentum, volatility, liquidity, breadth, quote, funding, risk_parity, neutral_alpha, pairs_arbitrage, pairs_scan, l2_depth, history, correlation or risk."
         },
         {
           "name": "top_n",
@@ -42,7 +42,7 @@
           "type": "string",
           "required": false,
           "default": "BTC",
-          "description": "Ticker for quote, l2_depth, volatility or liquidity (e.g. BTC, ETH, SOL)."
+          "description": "Ticker for quote, risk, l2_depth, volatility or liquidity (e.g. BTC, ETH, SOL)."
         },
         {
           "name": "pair",
@@ -56,14 +56,14 @@
           "type": "string",
           "required": false,
           "default": "BTC,ETH",
-          "description": "Comma-separated tickers for history (up to 8)."
+          "description": "Comma-separated tickers for history (up to 8) or correlation (up to 10; default: the 10 largest)."
         },
         {
           "name": "days",
           "type": "integer",
           "required": false,
           "default": 90,
-          "description": "History: number of daily closes (7-365)."
+          "description": "Lookback in days: history 7-365 (default 90); correlation 20-180 and risk 20-365 (default 60)."
         }
       ]
     }

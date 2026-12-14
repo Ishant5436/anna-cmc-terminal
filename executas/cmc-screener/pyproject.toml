@@ -5,7 +5,7 @@ description = "CMC Alpha Screener: live crypto market screens for Anna AI OS (no
 requires-python = ">=3.10"
 authors = [{ name = "Ishant Panchal", email = "ishant.p@somaiya.edu" }]
 license = { text = "MIT" }
-dependencies = []  # standard library only
+dependencies = ["certifi"]  # CA certificates only; everything else is the standard library
 
 [project.optional-dependencies]
 dev = [

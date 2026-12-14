@@ -41,23 +41,23 @@ MANIFEST: Dict[str, Any] = {
             "description": (
                 "Run a crypto market screen on live data. `action` is one of: momentum | volatility | "
                 "liquidity | breadth | quote | funding | risk_parity | neutral_alpha | pairs_arbitrage | "
-                "pairs_scan | l2_depth | history."
+                "pairs_scan | l2_depth | history | correlation | risk."
             ),
             "parameters": [
                 {"name": "action", "type": "string", "required": True,
-                 "description": "momentum, volatility, liquidity, breadth, quote, funding, risk_parity, neutral_alpha, pairs_arbitrage, pairs_scan, l2_depth or history."},
+                 "description": "momentum, volatility, liquidity, breadth, quote, funding, risk_parity, neutral_alpha, pairs_arbitrage, pairs_scan, l2_depth, history, correlation or risk."},
                 {"name": "top_n", "type": "integer", "required": False, "default": 50,
                  "description": "Momentum: number of assets to return (1-100)."},
                 {"name": "min_volume_usd", "type": "number", "required": False, "default": 50000000,
                  "description": "Momentum: minimum 24h USD volume."},
                 {"name": "symbol", "type": "string", "required": False, "default": "BTC",
-                 "description": "Ticker for quote, l2_depth, volatility or liquidity (e.g. BTC, ETH, SOL)."},
+                 "description": "Ticker for quote, risk, l2_depth, volatility or liquidity (e.g. BTC, ETH, SOL)."},
                 {"name": "pair", "type": "string", "required": False, "default": "SOL/ETH",
                  "description": "Two tickers for pairs_arbitrage, e.g. SOL/ETH."},
                 {"name": "symbols", "type": "string", "required": False, "default": "BTC,ETH",
-                 "description": "Comma-separated tickers for history (up to 8)."},
+                 "description": "Comma-separated tickers for history (up to 8) or correlation (up to 10; default: the 10 largest)."},
                 {"name": "days", "type": "integer", "required": False, "default": 90,
-                 "description": "History: number of daily closes (7-365)."},
+                 "description": "Lookback in days: history 7-365 (default 90); correlation 20-180 and risk 20-365 (default 60)."},
             ],
         }
     ],
@@ -452,9 +452,95 @@ def action_history(symbols: str = "BTC,ETH", days: int = 90) -> Dict[str, Any]:
             continue
         candles, src = DATA.daily_candles(sym, days)
         sources.append(src)
-        series[sym] = [{"t": c["t"], "close": c["c"], "high": c["h"], "low": c["l"]} for c in candles]
+        series[sym] = [{"t": c["t"], "close": c["c"], "high": c["h"], "low": c["l"],
+                        "volume_usd": round(c["v"] * c["c"], 2)} for c in candles]
     return _envelope("history", _merge_sources(*sources), days=days, series=series, missing=missing,
-                     note="Daily closes from Hyperliquid perpetual markets; the current, unfinished day is excluded.")
+                     note="Daily candles from Hyperliquid perpetual markets; the current, unfinished day is excluded. "
+                          "volume_usd is that day's perp volume in coins times the close.")
+
+
+def action_correlation(symbols: str = "", days: int = BETA_LOOKBACK_DAYS) -> Dict[str, Any]:
+    """Pairwise correlation of daily log returns, plus each coin's beta to BTC."""
+    days = max(20, min(int(days), 180))
+    assets, s1 = DATA.markets()
+    perps, s2 = DATA.perps()
+    names = {a["symbol"]: a["name"] for a in assets}
+    wanted = [s.strip().upper() for s in str(symbols or "").split(",") if s.strip()][:10]
+    if not wanted:
+        wanted = [a["symbol"] for a in assets if a["symbol"] in perps][:10]
+    missing = [s for s in wanted if s not in perps]
+    DATA.prefetch_candles([s for s in dict.fromkeys(wanted + ["BTC"]) if s in perps])
+    sources, returns, skipped = [s1, s2], {}, []
+    for sym in dict.fromkeys(wanted + ["BTC"]):
+        if sym not in perps:
+            continue
+        try:
+            returns[sym], src = _returns_by_day(sym, days)
+            sources.append(src)
+        except DataUnavailable:
+            skipped.append(sym)
+    if "BTC" not in returns:
+        raise DataUnavailable("BTC price history is unavailable, so betas cannot be computed")
+    syms = [s for s in wanted if s in returns]
+    matrix = []
+    for a in syms:
+        row = []
+        for b in syms:
+            if a == b:
+                row.append(1.0)
+                continue
+            x, y = _aligned(returns[a], returns[b])
+            r = quant.correlation(x, y)
+            row.append(round(r, 3) if r is not None else None)
+        matrix.append(row)
+    items = []
+    for sym in syms:
+        y, x = _aligned(returns[sym], returns["BTC"])
+        fit = quant.ols(y, x)
+        beta = 1.0 if sym == "BTC" else (fit[1] if fit else None)
+        items.append({"symbol": sym, "name": names.get(sym, sym), "days": len(y),
+                      "beta_btc": round(beta, 3) if beta is not None else None})
+    return _envelope("correlation", _merge_sources(*sources), symbols=syms, matrix=matrix, assets=items,
+                     missing=missing, skipped=[s for s in skipped if s in wanted], lookback_days=days,
+                     method="Pearson correlation of daily log returns on shared days; beta from OLS on BTC returns")
+
+
+def action_risk(symbol: str = "BTC", days: int = BETA_LOOKBACK_DAYS) -> Dict[str, Any]:
+    """Realised risk for one coin from its own daily closes."""
+    days = max(20, min(int(days), 365))
+    sym = (symbol or "BTC").strip().upper()
+    perps, s0 = DATA.perps()
+    if sym not in perps:
+        raise DataUnavailable(f"{sym} has no Hyperliquid perpetual, so there is no daily history to measure risk from")
+    DATA.prefetch_candles(list(dict.fromkeys([sym, "BTC"])))
+    candles, src = DATA.daily_candles(sym, days + 1)
+    closes = [c["c"] for c in candles]
+    rets = quant.log_returns(closes)
+    if len(rets) < 20:
+        raise DataUnavailable(f"Only {len(rets)} days of history for {sym}; at least 20 are needed")
+    sigma = quant.stdev(rets)
+    peak, max_dd = closes[0], 0.0
+    for c in closes:
+        peak = max(peak, c)
+        max_dd = max(max_dd, 1.0 - c / peak)
+    beta, corr, sources = None, None, [s0, src]
+    if sym == "BTC":
+        beta, corr = 1.0, 1.0
+    else:
+        btc_r, bsrc = _returns_by_day("BTC", days)
+        sources.append(bsrc)
+        own = {b["t"]: math.log(b["c"] / a["c"]) for a, b in zip(candles, candles[1:])}
+        y, x = _aligned(own, btc_r)
+        fit = quant.ols(y, x)
+        beta = fit[1] if fit else None
+        corr = quant.correlation(y, x)
+    return _envelope("risk", _merge_sources(*sources), symbol=sym, lookback_days=len(rets),
+                     daily_vol=round(sigma, 5), annualized_vol=round(sigma * math.sqrt(365.0), 4),
+                     var_95_1d=round(1.645 * sigma, 5), var_95_per_10k_usd=round(1.645 * sigma * 10_000, 2),
+                     max_drawdown=round(max_dd, 4), period_return=round(closes[-1] / closes[0] - 1.0, 4),
+                     beta_btc=round(beta, 3) if beta is not None else None,
+                     correlation_btc=round(corr, 3) if corr is not None else None,
+                     method="Daily log returns of Hyperliquid perp closes; VaR = 1.645 x daily stdev; beta from OLS on BTC")
 
 
 ACTIONS = {
@@ -470,6 +556,8 @@ ACTIONS = {
     "pairs_scan": lambda a: action_pairs_scan(),
     "l2_depth": lambda a: action_l2_depth(str(a.get("symbol", "BTC"))),
     "history": lambda a: action_history(str(a.get("symbols", "BTC,ETH")), int(a.get("days", 90))),
+    "correlation": lambda a: action_correlation(str(a.get("symbols", "")), int(a.get("days", BETA_LOOKBACK_DAYS))),
+    "risk": lambda a: action_risk(str(a.get("symbol", "BTC")), int(a.get("days", BETA_LOOKBACK_DAYS))),
 }
 
 

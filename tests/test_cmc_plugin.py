@@ -217,6 +217,10 @@ def test_history_returns_real_closes_and_lists_missing():
     d = ok("history", symbols="BTC,ETH,NOPE", days=30)
     assert set(d["series"]) == {"BTC", "ETH"} and d["missing"] == ["NOPE"]
     assert len(d["series"]["BTC"]) == 30
+    raw = [c for c in load("hl_candles_BTC.json") if int(c["T"]) <= RECORDED_AT * 1000]
+    last, bar = raw[-1], d["series"]["BTC"][-1]
+    assert bar["t"] == last["t"] and math.isclose(bar["close"], float(last["c"]))
+    assert math.isclose(bar["volume_usd"], float(last["v"]) * float(last["c"]), rel_tol=1e-6)
 
 
 def test_breadth_counts_match_snapshot():
@@ -278,3 +282,49 @@ def test_one_missing_history_skips_that_coin_instead_of_failing():
     assert "TRX" in d["skipped"] and all(a["symbol"] != "TRX" for a in d["assets"])
     v = ok("volatility", symbol="TRX")
     assert "24h range only" in v["method"] and v["parkinson_vol"] is not None
+
+
+# ---------- correlation and per-coin risk ----------
+def test_correlation_matrix_is_symmetric_with_unit_diagonal():
+    use_snapshot()
+    d = ok("correlation", symbols="BTC,ETH,SOL,NOPE")
+    assert d["symbols"] == ["BTC", "ETH", "SOL"] and d["missing"] == ["NOPE"]
+    m = d["matrix"]
+    for i in range(3):
+        assert m[i][i] == 1.0
+        for j in range(3):
+            assert m[i][j] == m[j][i] and -1.0 <= m[i][j] <= 1.0
+
+
+def test_beta_is_the_same_on_every_screen():
+    use_snapshot()
+    neutral = {a["symbol"]: a["beta_btc"] for a in ok("neutral_alpha")["assets"]}
+    corr = {a["symbol"]: a["beta_btc"] for a in ok("correlation", symbols="BTC,ETH,SOL")["assets"]}
+    risk = ok("risk", symbol="ETH")
+    assert corr["BTC"] == 1.0
+    assert neutral["ETH"] == corr["ETH"] == risk["beta_btc"]
+    assert neutral["SOL"] == corr["SOL"]
+
+
+def test_risk_matches_an_independent_calculation():
+    use_snapshot()
+    d = ok("risk", symbol="SOL", days=60)
+    raw = [c for c in load("hl_candles_SOL.json") if int(c["T"]) <= RECORDED_AT * 1000]
+    closes = [float(c["c"]) for c in raw][-61:]
+    rets = [math.log(b / a) for a, b in zip(closes, closes[1:])]
+    mu = sum(rets) / len(rets)
+    sd = math.sqrt(sum((r - mu) ** 2 for r in rets) / (len(rets) - 1))
+    assert d["lookback_days"] == 60
+    assert math.isclose(d["daily_vol"], sd, rel_tol=1e-3)
+    assert math.isclose(d["var_95_per_10k_usd"], 1.645 * sd * 10_000, rel_tol=1e-3)
+    peak, dd = closes[0], 0.0
+    for c in closes:
+        peak = max(peak, c)
+        dd = max(dd, 1 - c / peak)
+    assert math.isclose(d["max_drawdown"], dd, abs_tol=1e-4)
+
+
+def test_risk_for_a_coin_without_perp_says_why():
+    use_snapshot()
+    res = invoke("risk", symbol="NOPE")
+    assert res["success"] is False and "no Hyperliquid perpetual" in res["error"]

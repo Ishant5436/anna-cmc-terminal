@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag to release (e.g. 1.1.0)'
+        description: 'Unused; the version is read from executas/cmc-screener/executa.json'
         required: false
-        default: '1.1.0'
+        default: ''
   push:
     branches:
       - main
@@ -52,30 +52,59 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Read version
+        shell: bash
+        run: echo "VERSION=$(uv run --no-project --python 3.12 python -c "import json;print(json.load(open('executas/cmc-screener/executa.json'))['version'])")" >> "$GITHUB_ENV"
+
       - name: Build Executa Binary (darwin-x86_64)
         if: matrix.platform == 'darwin-x86_64'
         run: |
           cd executas/cmc-screener
           uv python install cpython-3.12-macos-x86_64-none
-          uv run --python cpython-3.12-macos-x86_64-none --with pyinstaller pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
+          uv run --python cpython-3.12-macos-x86_64-none --with pyinstaller --with certifi pyinstaller --onefile --clean --collect-data certifi --name cmc-screener cmc_plugin.py
           mkdir -p release_artifacts
-          tar -czvf release_artifacts/cmc-screener-1.1.0-${{ matrix.platform }}.tar.gz -C dist cmc-screener
+          tar -czvf release_artifacts/cmc-screener-${{ env.VERSION }}-${{ matrix.platform }}.tar.gz -C dist cmc-screener
 
       - name: Build Executa Binary (darwin-arm64 and linux-x86_64)
         if: runner.os != 'Windows' && matrix.platform != 'darwin-x86_64'
         run: |
           cd executas/cmc-screener
-          uv run --python 3.12 --with pyinstaller pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
+          uv run --python 3.12 --with pyinstaller --with certifi pyinstaller --onefile --clean --collect-data certifi --name cmc-screener cmc_plugin.py
           mkdir -p release_artifacts
-          tar -czvf release_artifacts/cmc-screener-1.1.0-${{ matrix.platform }}.tar.gz -C dist cmc-screener
+          tar -czvf release_artifacts/cmc-screener-${{ env.VERSION }}-${{ matrix.platform }}.tar.gz -C dist cmc-screener
 
       - name: Build Executa Binary (Windows)
         if: runner.os == 'Windows'
         run: |
           cd executas/cmc-screener
-          uv run --python 3.12 --with pyinstaller pyinstaller --onefile --clean --name cmc-screener cmc_plugin.py
+          uv run --python 3.12 --with pyinstaller --with certifi pyinstaller --onefile --clean --collect-data certifi --name cmc-screener cmc_plugin.py
           New-Item -ItemType Directory -Force -Path release_artifacts
-          Compress-Archive -Path dist\cmc-screener.exe -DestinationPath release_artifacts\cmc-screener-1.1.0-${{ matrix.platform }}.zip
+          Compress-Archive -Path dist\cmc-screener.exe -DestinationPath release_artifacts\cmc-screener-${{ env.VERSION }}-${{ matrix.platform }}.zip
+
+      - name: Smoke test the binary against the live APIs
+        # The x86_64 macOS binary is cross-built on an arm64 runner, so it is not run here.
+        if: matrix.platform != 'darwin-x86_64'
+        shell: bash
+        run: |
+          cd executas/cmc-screener
+          BIN=dist/${{ matrix.bin_name }}
+          printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"health","params":{}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"invoke","params":{"tool":"screener","arguments":{"action":"l2_depth","symbol":"BTC"}}}' \
+            '{"jsonrpc":"2.0","id":3,"method":"invoke","params":{"tool":"screener","arguments":{"action":"breadth"}}}' \
+            | "$BIN" > smoke.jsonl
+          cat smoke.jsonl
+          uv run --no-project --python 3.12 python - <<'PY'
+          import json
+          rows = {r["id"]: r for r in map(json.loads, open("smoke.jsonl"))}
+          assert rows[1]["result"]["status"] == "ok", rows[1]
+          # Hyperliquid has no per-IP limit worth worrying about here: it must work.
+          assert rows[2]["result"]["success"] is True, rows[2]
+          # CoinGecko can rate-limit shared CI runners; only TLS failures are fatal.
+          r3 = rows[3]["result"]
+          assert r3["success"] or "CERTIFICATE" not in r3.get("error", "").upper(), r3
+          print("smoke test passed")
+          PY
 
       - name: Upload Binary Artifact
         uses: actions/upload-artifact@v4
@@ -99,6 +128,9 @@ jobs:
           path: all_artifacts
           merge-multiple: true
 
+      - name: Read version
+        run: echo "VERSION=$(python3 -c "import json;print(json.load(open('executas/cmc-screener/executa.json'))['version'])")" >> "$GITHUB_ENV"
+
       - name: List artifacts
         run: ls -la all_artifacts
 
@@ -106,8 +138,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
         with:
-          tag_name: v1.1.0-binaries
-          name: "CMC Screener v1.1.0 Multi-Platform Binaries"
+          tag_name: v${{ env.VERSION }}-binaries
+          name: "CMC Screener v${{ env.VERSION }} Multi-Platform Binaries"
           body: "Official multi-platform Executa binaries for Anna AI OS (Cloud Agent & Desktop)."
           files: all_artifacts/*
           prerelease: false

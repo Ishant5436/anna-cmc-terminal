@@ -14,6 +14,8 @@ says so instead of showing substitute numbers.
 from __future__ import annotations
 
 import json
+import os
+import ssl
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -54,6 +56,25 @@ class DataUnavailable(Exception):
 Transport = Callable[[str, str, Optional[Dict[str, Any]], Optional[Dict[str, Any]]], Any]
 
 
+def _tls_context() -> ssl.SSLContext:
+    """Trust store for HTTPS.
+
+    A frozen (PyInstaller) binary carries its own OpenSSL, which on macOS has no
+    CA certificates to read. We bundle certifi's CA file and use it, unless the
+    user points SSL_CERT_FILE at a bundle of their own (corporate proxies).
+    """
+    if os.environ.get("SSL_CERT_FILE"):
+        return ssl.create_default_context()
+    try:
+        import certifi  # bundled into the release binaries
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
+_TLS = _tls_context()
+
+
 def _http_transport(method: str, url: str, params: Optional[Dict[str, Any]], body: Optional[Dict[str, Any]]) -> Any:
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
@@ -63,7 +84,7 @@ def _http_transport(method: str, url: str, params: Optional[Dict[str, Any]], bod
         "Accept": "application/json",
         **({"Content-Type": "application/json"} if data is not None else {}),
     })
-    with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
+    with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS, context=_TLS) as resp:
         return json.loads(resp.read().decode())
 
 
@@ -202,7 +223,8 @@ class MarketData:
             try:
                 if int(c["T"]) > now_ms:
                     continue  # today's candle is still open
-                out.append({"t": int(c["t"]), "o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]), "c": float(c["c"])})
+                out.append({"t": int(c["t"]), "o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]),
+                            "c": float(c["c"]), "v": float(c.get("v") or 0.0)})
             except (KeyError, TypeError, ValueError):
                 continue
         out.sort(key=lambda c: c["t"])
